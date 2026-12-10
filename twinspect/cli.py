@@ -57,7 +57,7 @@ def _rule_args(p):
 def cmd_compare(a) -> int:
     rules = _rules(a)
     try:
-        res = F.compare(a.left, a.right, rules, "flat" if a.flat else "tree")
+        res = F.compare(a.left, a.right, rules, "flat" if a.flat else "files" if a.files_only else "tree")
     except (OSError, ValueError) as e:
         print(f"Error: {e}", file=sys.stderr)
         return 2
@@ -121,6 +121,8 @@ def main(argv=None) -> int:
             ap.add_argument("right")
             ap.add_argument("--filter", default="diffs", choices=list(F.FILTERS))
             ap.add_argument("--flat", action="store_true", help="ignore folder structure (pair files by name)")
+            ap.add_argument("--files-only", dest="files_only", action="store_true",
+                            help="only compare files: folders without files are left out")
             ap.add_argument("--report", help="write an HTML report here")
             ap.add_argument("--json", action="store_true")
             _rule_args(ap)

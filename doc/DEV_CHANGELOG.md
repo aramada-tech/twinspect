@@ -1,5 +1,30 @@
 # Developer changelog (why)
 
+## 0.1.0.003 - 2026-12-10
+
+- Asked: folders start collapsed. A fresh compare no longer opens every folder (it opened up to 400); recompare of the
+  same pair keeps what the user opened; search still shows matches inside closed folders. UI-09 proposed.
+- Asked: drag a folder onto the window and it compares. A browser window gets only the name and contents of a
+  dropped item, never its path, so `twinspect/locate.py` finds it by name near the folders on screen, recent / saved
+  comparisons and home, and keeps a place only when its contents match the page's fingerprint (never by name alone;
+  at most 400 folders listed). `/api/locate`; the page shows left / right drop halves. UI-10 proposed.
+- Asked: a full refresh and watching files open in tabs. `/api/stat` gives time and size; the page checks every 2 s
+  and on focus. Clean sides read again (scroll, Structure / Only changes kept), edited sides get a bar (keep = the
+  disk time noted so the save writes over it). F5 per tab, Ctrl+F5 everything. UI-11 proposed.
+- Asked: a folder with differences red, icon included. The status was already summed (diff when anything below
+  differs); only the icon stayed grey. The icon now takes the status colour. UI-12 proposed.
+- Asked (with screenshots of the tool the maintainer replaces): pictures on the toolbar like it, and its dropdowns.
+  Own drawings (inline SVG), the labels and the menu entries are plain words; the old tool is not named. Its filter
+  list was already ours except "no orphans" (added, CMP-06 v2); its view menu = ours + Always show folders and
+  Only compare files (structure `files`, CMP-12: folders without files pruned, statuses summed again). One-side items
+  purple (`--orph`), as there. UI-13 proposed; UI-12 reworded before its first commit.
+- Asked: several sessions, each folder or file, files opened inside their session, and a menu bar as in the
+  maintainer's screenshot. A session holds its own tabs, paths, filter, view and folder state; S.tabs points at
+  the shown session's array, so the tab code is unchanged; folders.js keeps one state per session (`fresh`/`use`)
+  and a compare writes into the session that asked even if another is shown when it ends. The menu entries call
+  the same functions as the buttons and keys. UI-14, UI-15 proposed.
+- The area count table in REQUIREMENTS.md had stayed at 36 after 0.1.0.002; now counted from the rows (46).
+
 ## 0.1.0.002 - 2026-12-10 - ignore comments
 
 - Asked: hide comment-only changes when comparing C. Rule `ignore_comments` (off by default), CMP-11 v1.

@@ -12,8 +12,10 @@ A folder's status sums its children: left_only / right_only when on one side onl
 differs or is on one side only, else same.
 
 structure
-  tree  pair by relative path (default)
-  flat  ignore folder structure: pair files by name wherever they are
+  tree   pair by relative path (default): files and the folder structure
+  files  only compare files: as tree, but a folder that holds no file on either side is left out, so folders
+         count only by the files in them
+  flat   ignore folder structure: pair files by name wherever they are
 """
 from __future__ import annotations
 
@@ -27,6 +29,7 @@ from . import textio, xmlcompare
 FILTERS = {
     "all": "All",
     "diffs": "Differences",
+    "no_orphans": "Both sides only (no orphans)",
     "diffs_no_orphans": "Differences, both sides only",
     "same": "Identical",
     "orphans": "One side only",
@@ -51,6 +54,8 @@ def file_matches(node: dict, flt: str, rules: Rules) -> bool:
         return True
     if flt == "diffs":
         return differs or st in ("left_only", "right_only")
+    if flt == "no_orphans":
+        return st not in ("left_only", "right_only")
     if flt == "diffs_no_orphans":
         return differs
     if flt == "same":
@@ -217,6 +222,8 @@ def compare(left: str, right: str, rules: Rules | dict | None = None, structure:
         kids = _flat(left, right, rules, comparer, ids, errors)
     else:
         kids = _tree(left, right, "", rules, comparer, ids, errors)
+        if structure == "files":
+            kids = _files_only(kids, rules)
     root = {"id": 0, "name": "", "kind": "dir", "l": {"rel": "", "size": 0, "mtime": 0},
             "r": {"rel": "", "size": 0, "mtime": 0}, "children": kids}
     root["status"] = _dir_status(kids, rules)
@@ -327,6 +334,23 @@ def _flat(left, right, rules, comparer, ids, errors) -> list:
                                   os.path.join(right, *rt[1].split("/")) if rt else "",
                                   lt[1] if lt else "", rt[1] if rt else "", lt[2] if lt else None,
                                   rt[2] if rt else None, rules, comparer))
+    return out
+
+
+def _files_only(kids: list, rules: Rules) -> list:
+    """Only compare files: drop every folder that holds no file below it; a folder on both sides takes its status
+    from what is left."""
+    out = []
+    for n in kids:
+        if n["kind"] != "dir":
+            out.append(n)
+            continue
+        n["children"] = _files_only(n.get("children") or [], rules)
+        if not n["children"]:
+            continue
+        if n.get("l") and n.get("r"):
+            n["status"] = _dir_status(n["children"], rules)
+        out.append(n)
     return out
 
 

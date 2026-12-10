@@ -129,6 +129,20 @@ class App:
     def r_rediff(self, a):
         return textdiff.diff(a.get("a") or [], a.get("b") or [], Rules.from_dict(a.get("rules")), a.get("name"))
 
+    def r_stat(self, a):
+        """The time and size of the files open in tabs, so the window sees a change made elsewhere (UI-11)."""
+        out = {}
+        for p in (a.get("paths") or [])[:200]:
+            if not isinstance(p, str) or not p:
+                continue
+            q = _clean(p)
+            try:
+                st = os.stat(q)
+                out[p] = {"exists": os.path.isfile(q), "mtime": st.st_mtime, "size": st.st_size}
+            except OSError:
+                out[p] = {"exists": False, "mtime": None, "size": None}
+        return out
+
     def r_save(self, a):
         with self.lock:
             return ops.save_text(_clean(a["path"]), list(a.get("lines") or []), textio.eol_of(a.get("eol") or "LF"),
@@ -165,6 +179,18 @@ class App:
         res = F.compare(_clean(a["left"]), _clean(a["right"]), Rules.from_dict(a.get("rules")),
                         a.get("structure") or "tree", self.comparer)
         return {"html": report.page(res, a.get("filter") or "diffs", bool(a.get("with_diffs", True)))}
+
+    def r_locate(self, a):
+        """Where does a folder or file dropped on the window live? (UI-10) Found by name near the folders on
+        screen, the recent and saved comparisons and the home folder, kept only when its contents match."""
+        from . import locate as LOC
+        near = [_clean(x) for x in (a.get("near") or []) if isinstance(x, str)]
+        try:
+            d = self.sessions.all()
+            near += [s.get(k) or "" for s in (d.get("recent") or []) + (d.get("saved") or []) for k in ("left", "right")]
+        except (OSError, ValueError, AttributeError):
+            pass
+        return {"found": LOC.locate(a.get("name") or "", a.get("kind") or "", a.get("fp") or {}, near)}
 
     def r_pick(self, a):
         return pick(a.get("kind") or "folder", _clean(a.get("start")), a.get("title") or "")

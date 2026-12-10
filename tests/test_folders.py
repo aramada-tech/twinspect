@@ -83,6 +83,7 @@ class FolderTests(TmpCase):
         names = lambda flt: sorted(n["l"]["rel"] if n["l"] else n["r"]["rel"] for n in F.flat_list(res["root"], flt, rules))
         self.assertEqual(names("diffs"), ["only_left_dir/a.txt", "src/changed.c", "src/left.c", "src/right.c"])
         self.assertEqual(names("diffs_no_orphans"), ["src/changed.c"])
+        self.assertEqual(names("no_orphans"), ["eol.h", "same.txt", "src/changed.c"])
         self.assertEqual(names("same"), ["eol.h", "same.txt"])
         self.assertEqual(names("orphans"), ["only_left_dir/a.txt", "src/left.c", "src/right.c"])
         self.assertEqual(names("right_newer"), ["src/changed.c"])
@@ -92,10 +93,26 @@ class FolderTests(TmpCase):
         self.assertEqual(names("left_only"), ["only_left_dir/a.txt", "src/left.c"])
         self.assertEqual(names("right_only"), ["src/right.c"])
         self.assertEqual(len(names("all")), 6)
-        self.assertEqual(set(F.FILTERS), {"all", "diffs", "diffs_no_orphans", "same", "orphans", "left_newer", "right_newer",
+        self.assertEqual(set(F.FILTERS), {"all", "diffs", "no_orphans", "diffs_no_orphans", "same", "orphans", "left_newer", "right_newer",
                                           "left_newer_left_only", "right_newer_right_only", "left_only", "right_only"})
         with self.assertRaises(ValueError):
             F.file_matches({"status": "same"}, "nope", rules)
+
+    def test_cmp12_only_compare_files_leaves_out_folders_without_files(self):
+        """CMP-12: in `files`, a folder with no file below it is not shown and does not make its parent differ."""
+        import os
+        for side in (self.L, self.R):
+            os.makedirs(os.path.join(side, "pkg"), exist_ok=True)
+            with open(os.path.join(side, "pkg", "x.c"), "w") as f:
+                f.write("x\n")
+        os.makedirs(os.path.join(self.L, "pkg", "empty_left", "deeper"))
+        tree = F.compare(self.L, self.R, structure="tree")
+        files = F.compare(self.L, self.R, structure="files")
+        pkg = lambda r: next(n for n in r["root"]["children"] if n["name"] == "pkg")
+        self.assertEqual(pkg(tree)["status"], "diff")
+        self.assertEqual(pkg(files)["status"], "same")
+        self.assertEqual([c["name"] for c in pkg(files)["children"]], ["x.c"])
+        self.assertEqual(files["structure"], "files")
 
     def test_cmp06_filter_tree_keeps_parents(self):
         self.demo()

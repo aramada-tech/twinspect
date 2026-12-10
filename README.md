@@ -15,9 +15,15 @@ installing besides Python 3.9+, and nothing leaves the machine.
   - Colours show **different**, **left only**, **right only** and **minor** files. Minor means the files differ only by
     line endings or whitespace.
   - Big trees stay fast because only the rows on screen are drawn.
-- **Filters.** All, Differences, Differences on both sides only, Identical, One side only, Left newer, Right newer,
-  Left newer and left only, Right newer and right only, Left only, Right only. A name search is also available.
-- **Ignore folder structure.** Pairs files by name wherever they sit.
+- **Sessions.** Several comparisons side by side, each folders or files; a file opened from a folder comparison
+  opens inside it. A menu bar (Session, Actions, Edit, Search, View, Tools, Help) besides the toolbar.
+- **Toolbar with pictures.** All, Diffs ▾, Same, the view ▾, Minor, Rules, Copy, Delete, Expand, Collapse, Select ▾,
+  Files, Refresh, Swap, Report. Folders with differences are red; items on one side only are purple.
+- **Filters (Diffs ▾).** All, Differences, Both sides only (no orphans), Differences on both sides only, Identical,
+  One side only, Left newer, Right newer, Left newer and left only, Right newer and right only, Left only, Right
+  only. A name search is also available.
+- **Views.** Compare files and folder structure; Only compare files (folders without files are left out); Ignore
+  folder structure (pairs files by name wherever they sit); Always show folders.
 - **Rules.**
   - Content compare (byte by byte) or a quick compare by size and time.
   - Ignore line endings, trailing spaces, space changes, all spaces, case, blank lines or comments in C-style
@@ -39,7 +45,8 @@ installing besides Python 3.9+, and nothing leaves the machine.
     meantime.
 - **Copy and delete with a safety net.** Copy across (button, Ctrl+Shift+→ / ←, or drag onto the other side) after one confirmation. Deleted items go to a backup.
   **History ▸ Undo** (or Ctrl+Z) puts things back.
-- **Sessions.** Save the folder pairs you use often; recent pairs are one click away.
+- **Drop folders to compare.** Drag a folder or file from the file manager onto the left or right half of the window (two at once fill both sides), or drop two folders on the Twinspect icon. A window is told only the name and contents of what is dropped, so Twinspect finds it near the folders you compare and checks its contents match.
+- **Saved sessions.** Save the folder pairs you use often; recent pairs are one click away.
 - **Report.** One HTML page with the counts, the entries and, optionally, the changed lines. You can mail it or
   attach it to a review.
 - **Command line for scripts and CI.** `twinspect compare` and `twinspect diff` return exit codes:

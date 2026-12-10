@@ -7,19 +7,19 @@ that no test proves.
 
 Rows marked *browser* are proved by the browser run on the made-up demo (`demo/make_demo.py`), not by the gate.
 
-**Total: 45 requirements.**
+**Total: 53 requirements.**
 
 | Area | Count |
 |---|---|
-| Folder compare (CMP) | 11 |
+| Folder compare (CMP) | 12 |
 | File compare (DIF) | 7 |
 | XML compare (XML) | 6 |
 | File operations (OPS) | 7 |
-| Window (UI) | 8 |
+| Window (UI) | 15 |
 | Security (SEC) | 2 |
 | Command line (CLI) | 3 |
 | Report (RPT) | 1 |
-| **Total** | **36** |
+| **Total** | **53** |
 
 ## Folder compare
 
@@ -30,12 +30,13 @@ Rows marked *browser* are proved by the browser run on the made-up demo (`demo/m
 | CMP-03 | v1 | Names matching the exclude patterns SHALL be left out (default: .git, .svn, .hg, \_\_pycache\_\_, \*.pyc, .venv, node_modules and system files). When include patterns are given, only matching files SHALL be compared. | Proposed; awaiting confirmation. |
 | CMP-04 | v1 | Text files that differ only in what the text rules ignore (line endings by default; optionally trailing spaces, space changes, all spaces, case, blank lines) SHALL be "minor", with the reason. Minor counts as identical unless the user turns that off. | Proposed; awaiting confirmation. |
 | CMP-05 | v1 | Two compare methods SHALL be offered: content (byte by byte, the default) and quick (size and modified time only). | Proposed; awaiting confirmation. |
-| CMP-06 | v1 | The view SHALL filter by: all, differences, differences on both sides only, identical, one side only, left newer, right newer, left newer and left only, right newer and right only, left only, right only. A folder SHALL show while something below it shows. | Proposed; awaiting confirmation. |
+| CMP-06 | v2 | The view SHALL filter by: all, differences, both sides only (no orphans), differences on both sides only, identical, one side only, left newer, right newer, left newer and left only, right newer and right only, left only, right only. A folder SHALL show while something below it shows. | Proposed; awaiting confirmation. |
 | CMP-07 | v1 | "Ignore folder structure" SHALL pair files by name wherever they are (several files of one name pair in path order). | Proposed; awaiting confirmation. |
 | CMP-08 | v1 | A file on one side and a folder of the same name on the other SHALL be shown as two one-sided entries. | Proposed; awaiting confirmation. |
 | CMP-09 | v1 | A missing folder SHALL be refused with its path; an unreadable folder SHALL be listed as an error, never stop the compare. | Proposed; awaiting confirmation. |
 | CMP-10 | v1 | Binary files SHALL be compared byte by byte and marked binary. | Proposed; awaiting confirmation. |
 | CMP-11 | v1 | Rule "Comments in C-style code" (off by default): in C-style source files, found by extension (.c, .h, .cpp, .java, .js, ...), /\* \*/ and // comments SHALL be left out of the compare, strings and character literals kept. A file that differs only in comments SHALL be minor with the reason "comments"; in the file view, a changed comment and a line that holds only a comment SHALL be minor rows. Other files SHALL compare as before. | Proposed; awaiting confirmation. |
+| CMP-12 | v1 | Structure `files` ("Only compare files") SHALL compare as the folder tree but leave out every folder that holds no file below it, on either side, so a folder differs only by its files; the command line takes `--files-only`. | Proposed; awaiting confirmation. |
 
 ## File compare
 
@@ -84,6 +85,13 @@ Rows marked *browser* are proved by the browser run on the made-up demo (`demo/m
 | UI-06 | v1 | *browser* The folder view SHALL show both trees in one aligned grid: size, modified time, the newer time marked, status colours (different, left only, right only, minor), and a hatched cell where a side is missing. Big trees SHALL draw only the rows on screen. Double-click SHALL open a file pair; the keyboard SHALL move, open and close folders, select, copy and delete. | Proposed; awaiting confirmation. |
 | UI-07 | v1 | *browser* The file view SHALL colour C / C++, Python, JavaScript / JSON, CSS and HTML / XML, show an overview ruler of the changes, copy one change or all changes across, edit, insert and delete lines with undo, show only the changes with 3 lines around them, and save each side. Light and dark themes; Enter / Esc in every dialog. | Proposed; awaiting confirmation. |
 | UI-08 | v1 | *browser* In the folder view, dragging the selection (or the row under the mouse) from one side onto the other SHALL copy it there through the same confirmation as Copy, with the History undo. While dragging, the target side SHALL be marked and a label SHALL name the items and say where they go; a drop on the own side or Esc SHALL do nothing. | Proposed; awaiting confirmation. |
+| UI-09 | v1 | *browser* After a compare of a new folder pair, every folder SHALL start closed: only the top level is shown; a folder opens on a click, Enter or Expand all. A search shows the matches inside closed folders. Recomparing the same pair SHALL keep the folders the user opened. | Proposed; awaiting confirmation. |
+| UI-10 | v1 | A folder or file dragged from the file manager onto the window SHALL fill the side it is dropped on (left or right half; two at once fill both) and compare when both sides are set. As a window is told only the name and contents of what is dropped, the place SHALL be found by name near the folders on screen, the recent and saved comparisons and the home folder, and kept only when its contents match (folder: entry names, file sizes, number of entries; file: size and time); several matches SHALL be offered to choose from; none SHALL say so and point to paste, Browse… or dropping on Twinspect's icon (two folders dropped on Twinspect.bat / the exe open compared). | Proposed; awaiting confirmation. |
+| UI-11 | v1 | Each file open in a tab SHALL be watched (every 2 s and when the window gets the focus): a side changed or deleted elsewhere SHALL be read again when it holds no unsaved edit, keeping the place in the file (a tab not shown is read when opened); a side with an unsaved edit SHALL get a bar to reload from disk or keep the edit. F5 / ⟳ SHALL read the open file tab again (folders: compare again); Ctrl+F5 SHALL refresh everything - the folders and every file tab, tabs with unsaved edits kept and counted. | Proposed; awaiting confirmation. |
+| UI-12 | v1 | *browser* In the folder view a folder's icon SHALL be filled in its status colour, as its name: red when anything inside differs (a file different, or on one side only), purple when the folder is on one side only (an item on one side only - file or folder, name and icon - is purple), the minor colour when only minor changes are inside; an identical folder's icon stays grey. | Proposed; awaiting confirmation. |
+| UI-13 | v1 | *browser* The folder view's toolbar SHALL be buttons with a picture over a label: All, Diffs (a dropdown with every filter), Same, the view (a dropdown: Always show folders; Compare files and folder structure; Only compare files; Ignore folder structure), Minor (minor differences count as identical, on / off), Rules, Copy → / ← Copy, Delete, Expand, Collapse, Select (a dropdown: all shown, the differences, the orphans, left only, right only, newer on either side, clear), Files (open the selected pair), Refresh, Swap, Report. The active filter and view SHALL show as pressed. Always show folders SHALL keep folders on both sides shown under any filter. | Proposed; awaiting confirmation. |
+| UI-14 | v1 | *browser* The window SHALL hold several sessions side by side as tabs, each a folder compare or a file compare with its own paths, filter, view, folder state and open file tabs. A file opened from a folder session SHALL open inside that session (its own tab row: Folders and its files). A new session (+, or Session menu) SHALL be a folder or a file compare; a new session given two files becomes a file session, folders typed into a file session open a session of their own. A session SHALL be named after what it compares; switching SHALL bring back its paths and tabs; closing one with unsaved files SHALL ask first; files open in any session SHALL be watched (UI-11). | Proposed; awaiting confirmation. |
+| UI-15 | v1 | *browser* A menu bar SHALL offer Session (new folder / file compare, save, saved and recent, close tab / session), Actions (compare, refresh, refresh everything, copy right / left, delete, compare the selected files, swap), Edit (undo, history, select all / differences / orphans, clear), Search (find a name, next / previous difference), View (filters, the three views, always show folders, minor, expand / collapse, light / dark), Tools (rules, report, history) and Help (shortcuts, about). Each entry SHALL do what its button or key does and SHALL be greyed where it does not apply to the shown tab. | Proposed; awaiting confirmation. |
 
 ## Security
 

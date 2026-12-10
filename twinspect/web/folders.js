@@ -3,6 +3,26 @@
 const Folders = (() => {
   const { $, $$, esc, api, toast, fail, status, modal, menu, store, S, P } = Twin;
   const RH = 24;
+  /* toolbar pictures (UI-13): small drawings in their own colours, a label under each */
+  const sv = (body, w = 22) => `<svg width="${w}" height="22" viewBox="0 0 22 22" aria-hidden="true">${body}</svg>`;
+  const IC = {
+    all: sv('<g stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M11 3v16M4 7l14 8M18 7L4 15"/></g>'),
+    diffs: sv('<g stroke="#d23b2e" stroke-width="2.6" stroke-linecap="round"><path d="M4 8h14M4 14h14M14 3L8 19"/></g>'),
+    same: sv('<g stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M4 8h14M4 14h14"/></g>'),
+    view: sv('<path d="M2 11c3-5 6-7 9-7s6 2 9 7c-3 5-6 7-9 7s-6-2-9-7z" fill="#eef3fb" stroke="#4a5a74" stroke-width="1.5"/><circle cx="11" cy="11" r="3.6" fill="#2f6fdf"/><circle cx="11" cy="11" r="1.4" fill="#0b1830"/>'),
+    minor: sv('<g fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M4 9c2-2 4-2 7 0s5 2 7 0M4 15c2-2 4-2 7 0s5 2 7 0"/></g>'),
+    rules: sv('<g stroke="#4a5a74" stroke-width="2" stroke-linecap="round"><path d="M4 6h14M4 11h14M4 16h14"/></g><circle cx="8" cy="6" r="2.4" fill="#f2b632" stroke="#8a5a00"/><circle cx="14" cy="11" r="2.4" fill="#4caf6a" stroke="#1d6b38"/><circle cx="9" cy="16" r="2.4" fill="#2f6fdf" stroke="#173f8a"/>'),
+    copyR: sv('<path d="M3 8h9V4l7 7-7 7v-4H3z" fill="#f4b524" stroke="#9a6a00" stroke-width="1.2" stroke-linejoin="round"/>'),
+    copyL: sv('<path d="M19 8h-9V4l-7 7 7 7v-4h9z" fill="#f4b524" stroke="#9a6a00" stroke-width="1.2" stroke-linejoin="round"/>'),
+    del: sv('<path d="M6 6h10l-1 13H7z" fill="#f3d4d1" stroke="#b42318" stroke-width="1.5"/><path d="M4 6h14M9 3h4" stroke="#b42318" stroke-width="1.8" stroke-linecap="round"/><path d="M9.5 9v7M12.5 9v7" stroke="#b42318" stroke-width="1.3"/>'),
+    expand: sv('<g stroke="#4a5a74" stroke-width="1.5" fill="none"><path d="M6 6v12M6 10h5M6 16h5"/></g><rect x="2.5" y="2" width="7" height="5" rx="1" fill="#e9b949" stroke="#8a6200"/><rect x="11" y="8" width="7" height="4.5" rx="1" fill="#e9b949" stroke="#8a6200"/><rect x="11" y="14" width="7" height="4.5" rx="1" fill="#e9b949" stroke="#8a6200"/><path d="M17 4h4M19 2v4" stroke="#1d8a45" stroke-width="1.8"/>'),
+    collapse: sv('<g stroke="#4a5a74" stroke-width="1.5" fill="none"><path d="M6 6v10M6 10h5M6 15h5"/></g><rect x="2.5" y="2" width="7" height="5" rx="1" fill="#e9b949" stroke="#8a6200"/><path d="M12 10h6M12 15h6" stroke="#8a93a6" stroke-width="2" stroke-linecap="round"/><path d="M16 4h5" stroke="#b42318" stroke-width="1.8"/>'),
+    select: sv('<path d="M4 12l5 5L19 5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M3 7l3 3 5-6" fill="none" stroke="#8a93a6" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>'),
+    files: sv('<path d="M3 3h7l3 3v12H3z" fill="#fff" stroke="#4a5a74" stroke-width="1.3"/><path d="M9 6h7l3 3v11H9z" fill="#eef3fb" stroke="#2f6fdf" stroke-width="1.3"/><path d="M11 12h6M11 15h6" stroke="#d23b2e" stroke-width="1.4"/>'),
+    refresh: sv('<path d="M17.5 8A7 7 0 0 0 4.5 9" fill="none" stroke="#1d8a45" stroke-width="2.3" stroke-linecap="round"/><path d="M18.5 3.5v5h-5" fill="none" stroke="#1d8a45" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/><path d="M4.5 14a7 7 0 0 0 13 -1" fill="none" stroke="#e08a00" stroke-width="2.3" stroke-linecap="round"/><path d="M3.5 18.5v-5h5" fill="none" stroke="#e08a00" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>'),
+    swap: sv('<path d="M3 8h13M12 4l4 4-4 4" fill="none" stroke="#2f6fdf" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M19 15H6M10 11l-4 4 4 4" fill="none" stroke="#c7731a" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>'),
+    report: sv('<path d="M5 2h9l4 4v14H5z" fill="#fff" stroke="#4a5a74" stroke-width="1.4"/><path d="M8 9h7M8 12h7M8 15h5" stroke="#8a93a6" stroke-width="1.4"/><circle cx="16" cy="17" r="3.2" fill="#2f6fdf"/>'),
+  };
   const QUICK = [["all", "All"], ["diffs", "Differences"], ["same", "Identical"], ["orphans", "One side only"]];
   const MID = { same: "=", minor: "≈", diff: "≠", left_only: "◀", right_only: "▶", error: "!" };
   const TIP = { same: "Identical", minor: "Differs only in ignored text (see Rules)", diff: "Different", left_only: "Only on the left",
@@ -10,7 +30,9 @@ const Folders = (() => {
   const ICON_DIR = '<svg width="15" height="13" viewBox="0 0 16 13"><path d="M1 2.2C1 1.5 1.5 1 2.2 1h3.6l1.6 1.6h6.4c.7 0 1.2.5 1.2 1.2v7.4c0 .7-.5 1.2-1.2 1.2H2.2C1.5 12.4 1 11.9 1 11.2z" fill="currentColor" opacity=".55"/></svg>';
   const ICON_FILE = '<svg width="12" height="14" viewBox="0 0 12 14"><path d="M1.5.5h6l3 3v9.5c0 .3-.2.5-.5.5h-8.5c-.3 0-.5-.2-.5-.5V1c0-.3.2-.5.5-.5z" fill="none" stroke="currentColor" opacity=".6"/></svg>';
 
-  const F = { res: null, pair: "", open: new Set(), sel: new Set(), cur: -1, anchor: -1, rows: [], vis: new Map(), el: null, scroll: 0 };
+  // each session keeps its own folder state (UI-14); F is the shown session's
+  const fresh = () => ({ res: null, pair: "", open: new Set(), sel: new Set(), cur: -1, anchor: -1, rows: [], vis: new Map(), el: null, scroll: 0 });
+  let F = fresh();
   const key = (n) => (n.l ? n.l.rel : "") + "|" + (n.r ? n.r.rel : "");
 
   // ------------------------------------------------------------------------------------- filtering
@@ -19,6 +41,7 @@ const Folders = (() => {
     const differs = st === "diff" || st === "error" || (st === "minor" && !R.minor_is_same);
     switch (flt) {
       case "diffs": return differs || st === "left_only" || st === "right_only";
+      case "no_orphans": return st !== "left_only" && st !== "right_only";
       case "diffs_no_orphans": return differs;
       case "same": return st === "same" || (st === "minor" && R.minor_is_same);
       case "orphans": return st === "left_only" || st === "right_only";
@@ -40,6 +63,7 @@ const Folders = (() => {
       else {
         v = false;
         for (const c of n.children || []) if (walk(c)) v = true;
+        if (!v && S.alwaysFolders && !q && n.l && n.r) v = true;              // Always show folders (UI-13)
         if (!v && !(n.children || []).length && (n.status === "left_only" || n.status === "right_only"))
           v = fileMatch(n, S.filter) && (!q || n.name.toLowerCase().includes(q));
       }
@@ -64,23 +88,30 @@ const Folders = (() => {
   function mount(tab, el) {
     F.el = el;
     if (!F.res) return startPage(el);
-    el.innerHTML = `<div class="toolbar">
-      <div class="seg" id="fl-quick">${QUICK.map(([k, l]) => `<button data-f="${k}" class="${S.filter === k ? "on" : ""}">${l}</button>`).join("")}</div>
-      <button id="fl-more" title="More filters">${QUICK.some(([k]) => k === S.filter) ? "More" : esc(S.info.filters[S.filter])} ▾</button>
-      <div class="sep"></div>
-      <select id="fl-struct" title="How files are paired">
-        <option value="tree" ${S.structure === "tree" ? "selected" : ""}>Folders and files</option>
-        <option value="flat" ${S.structure === "flat" ? "selected" : ""}>Ignore folder structure</option></select>
-      <button id="fl-rules" title="How files are compared; names to leave out">Rules…</button>
-      <div class="sep"></div>
-      <button id="fl-exp" class="icon" title="Expand all">⊞</button><button id="fl-col" class="icon" title="Collapse all">⊟</button>
-      <div class="sep"></div>
-      <button id="fl-cr" title="Copy the selection to the right (Ctrl+Shift+→)">Copy →</button>
-      <button id="fl-cl" title="Copy the selection to the left (Ctrl+Shift+←)">← Copy</button>
-      <button id="fl-del" title="Delete the selection (Delete)">Delete…</button>
-      <div class="sep"></div>
-      <button id="fl-rep" title="Save an HTML report of this comparison">Report…</button>
-      <button id="fl-ref" class="icon" title="Compare again (F5)">⟳</button>
+    const on = (b) => b ? " on" : "";
+    const diffKeys = ["diffs", "no_orphans", "diffs_no_orphans", "orphans", "left_newer", "right_newer", "left_newer_left_only", "right_newer_right_only", "left_only", "right_only"];
+    const diffOn = diffKeys.includes(S.filter);
+    el.innerHTML = `<div class="toolbar tbar">
+      <button class="tb${on(S.filter === "all")}" id="tb-all" title="Show everything">${IC.all}<span>All</span></button>
+      <div class="tb-split${on(diffOn)}"><button class="tb${on(diffOn)}" id="tb-diffs" title="${diffOn ? esc(S.info.filters[S.filter]) : "Show the differences"}">${IC.diffs}<span>Diffs</span></button><button class="tb-dd" id="tb-diffs-dd" title="More filters">▾</button></div>
+      <button class="tb${on(S.filter === "same")}" id="tb-same" title="Show only identical files">${IC.same}<span>Same</span></button>
+      <div class="tsep"></div>
+      <div class="tb-split"><button class="tb" id="tb-view" title="${esc(VIEWS_LBL[S.structure] || "")}">${IC.view}<span>${VIEW_SHORT[S.structure] || "View"}</span></button><button class="tb-dd" id="tb-view-dd" title="How folders are compared">▾</button></div>
+      <button class="tb${on(S.rules.minor_is_same)}" id="tb-minor" title="Minor differences (only in what the rules ignore) count as identical">${IC.minor}<span>Minor</span></button>
+      <button class="tb" id="tb-rules" title="How files are compared; names to leave out">${IC.rules}<span>Rules</span></button>
+      <div class="tsep"></div>
+      <button class="tb" id="tb-cr" title="Copy the selection to the right (Ctrl+Shift+→)">${IC.copyR}<span>Copy →</span></button>
+      <button class="tb" id="tb-cl" title="Copy the selection to the left (Ctrl+Shift+←)">${IC.copyL}<span>← Copy</span></button>
+      <button class="tb" id="tb-del" title="Delete the selection (Delete)">${IC.del}<span>Delete</span></button>
+      <div class="tsep"></div>
+      <button class="tb" id="tb-exp" title="Open every folder">${IC.expand}<span>Expand</span></button>
+      <button class="tb" id="tb-col" title="Close every folder">${IC.collapse}<span>Collapse</span></button>
+      <div class="tb-split"><button class="tb" id="tb-sel" title="Select every row shown (Ctrl+A)">${IC.select}<span>Select</span></button><button class="tb-dd" id="tb-sel-dd" title="Select by status">▾</button></div>
+      <button class="tb" id="tb-files" title="Compare the selected files (Enter)">${IC.files}<span>Files</span></button>
+      <div class="tsep"></div>
+      <button class="tb" id="tb-ref" title="Compare again (F5); Ctrl+F5 refreshes every tab">${IC.refresh}<span>Refresh</span></button>
+      <button class="tb" id="tb-swap" title="Swap left and right">${IC.swap}<span>Swap</span></button>
+      <button class="tb" id="tb-rep" title="Save an HTML report of this comparison">${IC.report}<span>Report</span></button>
       <div class="grow"></div>
       <input id="fl-find" class="search" placeholder="Find a name (Ctrl+F)" value="${esc(S.search)}">
     </div>
@@ -89,20 +120,37 @@ const Folders = (() => {
         <div class="r">${esc(short(F.res.right))}</div><div class="num">Size</div><div>Modified</div></div>
       <div class="fscroll" tabindex="0"><div class="fspacer"></div></div>
     </div>`;
-    $$("#fl-quick button", el).forEach((b) => b.addEventListener("click", () => setFilter(b.dataset.f)));
-    $("#fl-more", el).addEventListener("click", (e) => {
-      const r = e.currentTarget.getBoundingClientRect();
-      menu(r.left, r.bottom + 4, Object.entries(S.info.filters).map(([k, l]) => ({ label: (k === S.filter ? "✓ " : "   ") + l, run: () => setFilter(k) })));
-    });
-    $("#fl-struct", el).addEventListener("change", (e) => { S.structure = e.target.value; store.set("structure", S.structure); refresh(); });
-    $("#fl-rules", el).addEventListener("click", async () => { if (await Twin.rulesDialog()) refresh(); });
-    $("#fl-exp", el).addEventListener("click", () => { expandAll(true); });
-    $("#fl-col", el).addEventListener("click", () => { expandAll(false); });
-    $("#fl-cr", el).addEventListener("click", () => copySel("lr"));
-    $("#fl-cl", el).addEventListener("click", () => copySel("rl"));
-    $("#fl-del", el).addEventListener("click", deleteSel);
-    $("#fl-rep", el).addEventListener("click", reportDialog);
-    $("#fl-ref", el).addEventListener("click", () => refresh());
+    const dd = (id, items) => $(id, el).addEventListener("click", (e) => { const r = e.currentTarget.parentElement.getBoundingClientRect(); menu(r.left, r.bottom + 4, items()); });
+    $("#tb-all", el).addEventListener("click", () => setFilter("all"));
+    $("#tb-diffs", el).addEventListener("click", () => setFilter("diffs"));
+    $("#tb-same", el).addEventListener("click", () => setFilter("same"));
+    dd("#tb-diffs-dd", () => diffKeys.map((k) => ({ label: (k === S.filter ? "✓ " : "   ") + S.info.filters[k], run: () => setFilter(k) })));
+    const views = () => [
+      { label: (S.alwaysFolders ? "✓ " : "   ") + "Always show folders", run: () => Folders.toggleAlways() }, "-",
+      ...Object.entries(VIEWS_LBL).map(([k, l]) => ({ label: (k === S.structure ? "● " : "   ") + l, run: () => setStructure(k) }))];
+    $("#tb-view", el).addEventListener("click", (e) => { const r = e.currentTarget.getBoundingClientRect(); menu(r.left, r.bottom + 4, views()); });
+    dd("#tb-view-dd", views);
+    $("#tb-minor", el).addEventListener("click", () => Folders.toggleMinor());
+    $("#tb-rules", el).addEventListener("click", async () => { if (await Twin.rulesDialog()) refresh(); });
+    $("#tb-cr", el).addEventListener("click", () => copySel("lr"));
+    $("#tb-cl", el).addEventListener("click", () => copySel("rl"));
+    $("#tb-del", el).addEventListener("click", deleteSel);
+    $("#tb-exp", el).addEventListener("click", () => expandAll(true));
+    $("#tb-col", el).addEventListener("click", () => expandAll(false));
+    $("#tb-sel", el).addEventListener("click", () => selectWhere(() => true));
+    dd("#tb-sel-dd", () => [
+      { label: "Select all shown", key: "Ctrl+A", run: () => selectWhere(() => true) },
+      { label: "Select the differences", run: () => selectWhere((n) => n.kind === "file" && fileMatch(n, "diffs_no_orphans")) },
+      { label: "Select the orphans (one side only)", run: () => selectWhere((n) => n.status === "left_only" || n.status === "right_only") },
+      { label: "Select left only", run: () => selectWhere((n) => n.status === "left_only") },
+      { label: "Select right only", run: () => selectWhere((n) => n.status === "right_only") },
+      { label: "Select newer on the left", run: () => selectWhere((n) => n.kind === "file" && n.newer === "left") },
+      { label: "Select newer on the right", run: () => selectWhere((n) => n.kind === "file" && n.newer === "right") },
+      "-", { label: "Clear the selection", key: "Esc", run: () => selectWhere(() => false) }]);
+    $("#tb-files", el).addEventListener("click", () => Folders.openSelected());
+    $("#tb-ref", el).addEventListener("click", () => refresh());
+    $("#tb-swap", el).addEventListener("click", () => $("#b-swap").click());
+    $("#tb-rep", el).addEventListener("click", reportDialog);
     const find = $("#fl-find", el);
     let ft = 0;
     find.addEventListener("input", () => { clearTimeout(ft); ft = setTimeout(() => { S.search = find.value.trim(); rebuild(); }, 150); });
@@ -173,7 +221,7 @@ const Folders = (() => {
     const tw = dir ? `<span class="tw" data-tw="1">${F.open.has(key(n)) || S.search ? "▾" : "▸"}</span>` : '<span class="tw"></span>';
     const name = S.structure === "flat" ? x.rel : n.name;
     const newer = n.newer === (s === "l" ? "left" : "right");
-    return `<div class="nm" style="padding-left:${8 + d * 16}px" title="${esc(x.rel)}">${tw}<span class="ic">${dir ? ICON_DIR : ICON_FILE}</span><span class="tx">${esc(name)}</span></div>` +
+    return `<div class="nm" style="padding-left:${8 + d * 16}px" title="${esc(x.rel)}">${tw}<span class="ic${dir ? " dir" : ""}">${dir ? ICON_DIR : ICON_FILE}</span><span class="tx">${esc(name)}</span></div>` +
       `<div class="num">${dir ? "" : fmtSize(x.size)}</div><div class="tm${newer ? " newer" : ""}" ${newer ? 'title="Newer"' : ""}>${fmtTime(x.mtime)}</div>`;
   }
   function rowHtml(i) {
@@ -185,12 +233,21 @@ const Folders = (() => {
   function summary() {
     if (!F.res) return;
     const c = F.res.counts;
-    status(`<b>${c.files}</b> files · <span style="color:var(--diff)">${c.different} different</span> · <span style="color:var(--left)">${c.left_only} left only</span> · ` +
-      `<span style="color:var(--right)">${c.right_only} right only</span> · ${c.identical} identical${c.minor ? ` (${c.minor} minor)` : ""}`,
+    status(`<b>${c.files}</b> files · <span style="color:var(--diff)">${c.different} different</span> · <span style="color:var(--orph)">${c.left_only} left only</span> · ` +
+      `<span style="color:var(--orph)">${c.right_only} right only</span> · ${c.identical} identical${c.minor ? ` (${c.minor} minor)` : ""}`,
     `${F.sel.size ? F.sel.size + " selected · " : ""}${F.rows.length} shown · compared in ${F.res.took}s${F.res.errors.length ? ` · <span style="color:var(--diff)">${F.res.errors.length} unreadable</span>` : ""}`);
   }
 
   // ------------------------------------------------------------------------------------------ actions
+  const VIEWS_LBL = { tree: "Compare files and folder structure", files: "Only compare files", flat: "Ignore folder structure" };
+  const VIEW_SHORT = { tree: "Folders", files: "Files only", flat: "Flat" };
+  function setStructure(k) { S.structure = k; store.set("structure", k); refresh(); }
+  function selectWhere(pred) {
+    F.sel = new Set(F.rows.filter((r) => pred(r.n)).map((r) => key(r.n)));
+    if (F.sel.size && F.cur < 0) F.cur = F.rows.findIndex((r) => F.sel.has(key(r.n)));
+    draw(); summary();
+    if (F.sel.size) status(`${F.sel.size} selected`);
+  }
   function setFilter(f) { S.filter = f; store.set("filter", f); if (F.el) mount(null, F.el); }
   function expandAll(on) {
     if (!F.res) return;
@@ -397,18 +454,16 @@ const Folders = (() => {
   }
 
   async function compare(l, r) {
-    const pair = l + "|" + r;
+    const pair = l + "|" + r, st = F;            // the session that asked, even if another is shown when it ends
     try {
       const res = await api("compare", { left: l, right: r, rules: S.rules, structure: S.structure }, { label: "Comparing…" });
-      const fresh = pair !== F.pair;
-      F.res = res; F.pair = pair;
-      if (fresh) {
-        F.sel.clear(); F.cur = -1; F.anchor = -1; F.scroll = 0; F.open = new Set();
-        let dirs = 0;
-        const walk = (n) => { for (const c of n.children || []) if (c.kind === "dir") { dirs++; if (dirs < 400) { F.open.add(key(c)); walk(c); } } };
-        walk(res.root);
+      const isNew = pair !== st.pair;
+      st.res = res; st.pair = pair;
+      if (isNew) {
+        st.sel.clear(); st.cur = -1; st.anchor = -1; st.scroll = 0; st.open = new Set();   // folders start closed (UI-09)
       }
-      if (Twin.S.active === "folders") mount(null, $("#view"));
+      Twin.emit("compared", { left: res.left, right: res.right, state: st });
+      if (st === F && Twin.S.active === "folders") mount(null, $("#view"));
       if (res.errors.length) toast(res.errors.length + " folder(s) could not be read - see the status bar.", true);
     } catch (e) { fail(e); }
   }
@@ -449,5 +504,13 @@ const Folders = (() => {
   }
 
   Twin.VIEWS.folders = { mount, unmount, key: keyDown };
-  return { compare, refresh, F, fileMatch };
+  const api_ = { compare, refresh, fileMatch, fresh, use(st) { F = st; }, state: () => F,
+    setFilter, setStructure, expandAll, selectWhere, copySel, deleteSel, reportDialog,
+    toggleAlways() { S.alwaysFolders = !S.alwaysFolders; store.set("alwaysFolders", S.alwaysFolders); if (F.res) { rebuild(); if (F.el) mount(null, F.el); } },
+    toggleMinor() { S.rules.minor_is_same = !S.rules.minor_is_same; store.set("rules", S.rules); if (F.res) refresh(true); },
+    find() { const f = F.el && $("#fl-find", F.el); if (f) { f.focus(); f.select(); } },
+    openSelected() { const i = F.cur >= 0 ? F.cur : F.rows.findIndex((r) => F.sel.has(key(r.n)) && r.n.kind === "file");
+      if (i < 0 || F.rows[i].n.kind !== "file") return toast("Select a file first.", true); openRow(i); },
+    hasResult: () => !!F.res };
+  return api_;
 })();

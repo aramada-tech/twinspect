@@ -36,6 +36,26 @@ class ServerTests(TmpCase):
         self.addCleanup(self.srv.shutdown)
         self.base = f"http://127.0.0.1:{self.srv.server_address[1]}"
 
+    def test_ui11_stat_sees_a_change_made_elsewhere(self):
+        """UI-11: the window asks for the time and size of its open files; a change or a deletion shows."""
+        import os, time
+        a = os.path.join(self.L, "a.c")
+        _, s1 = self.call("stat", {"paths": [a, os.path.join(self.L, "none.c")]})
+        self.assertTrue(s1[a]["exists"]); self.assertFalse(s1[os.path.join(self.L, "none.c")]["exists"])
+        with open(a, "w") as f:
+            f.write("int a = 1;\n")
+        os.utime(a, (time.time() + 5, time.time() + 5))
+        _, s2 = self.call("stat", {"paths": [a]})
+        self.assertNotEqual((s1[a]["mtime"], s1[a]["size"]), (s2[a]["mtime"], s2[a]["size"]))
+        os.remove(a)
+        _, s3 = self.call("stat", {"paths": [a, 5, ""]})
+        self.assertEqual(list(s3), [a]); self.assertFalse(s3[a]["exists"])
+
+    def test_ui10_locate_route_answers_found_paths(self):
+        """UI-10: /api/locate gives the places that hold what was dropped (here: none for a made-up name)."""
+        st, r = self.call("locate", {"name": "no-such-folder-xyz", "kind": "dir", "fp": {"count": 0}, "near": [self.L]})
+        self.assertEqual((st, r), (200, {"found": []}))
+
     def call(self, route, body=None, token=True, host=None):
         req = urllib.request.Request(self.base + "/api/" + route, data=json.dumps(body or {}).encode(), method="POST")
         req.add_header("Content-Type", "application/json")

@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.1.0.003 - 2026-12-10
+
+- Several sessions side by side, each a folder or a file compare; a file opened from a folder session opens inside
+  it. New session with + or the Session menu.
+- A menu bar: Session, Actions, Edit, Search, View, Tools, Help.
+- Folder compare: folders start closed; open one with a click, Enter or Expand all.
+- A folder's icon is red when something inside differs, purple when it is on one side only; items on one side only
+  are purple.
+- Folder toolbar as picture buttons: All, Diffs ▾ (every filter), Same, view ▾ (Always show folders, Compare files
+  and folder structure, Only compare files, Ignore folder structure), Minor, Rules, Copy, Delete, Expand, Collapse,
+  Select ▾, Files, Refresh, Swap, Report. New filter "Both sides only (no orphans)"; command line `--files-only`.
+- Drag a folder or file from the file manager onto the left or right half of the window (or two at once) to compare.
+  Dropping two folders on the Twinspect icon also opens them compared.
+- Open file tabs are watched: a file changed elsewhere is read again (your place kept); if you have unsaved edits, a
+  bar offers Reload from disk or Keep my edit. F5 / ⟳ reads the file tab again, Ctrl+F5 refreshes everything.
+
 ## 0.1.0.002 - 2026-12-10
 
 - New rule "Comments in C-style code": /* */ and // comments in .c, .h, .cpp, .java, .js ... files are left out

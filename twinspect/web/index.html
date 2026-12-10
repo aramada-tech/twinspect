@@ -11,7 +11,11 @@
 <body>
 <header class="top">
   <div class="brand"><img src="icon.svg" alt="" width="22" height="22"><b>Twinspect</b><span class="ver">__VERSION__</span></div>
-  <nav id="tabs" class="tabs" role="tablist"></nav>
+  <nav id="menubar" class="menubar" aria-label="Menu">
+    <button data-m="session">Session</button><button data-m="actions">Actions</button><button data-m="edit">Edit</button>
+    <button data-m="search">Search</button><button data-m="view">View</button><button data-m="tools">Tools</button><button data-m="help">Help</button>
+  </nav>
+  <div class="grow"></div>
   <div class="top-actions">
     <button id="b-sessions" class="ghost" title="Saved sessions and recent comparisons">Sessions ▾</button>
     <button id="b-history" class="ghost" title="Undo copies, deletes and saves">History</button>
@@ -19,6 +23,9 @@
     <button id="b-help" class="ghost icon" title="Keyboard shortcuts (F1)">?</button>
   </div>
 </header>
+
+<div class="sessbar"><nav id="sessions" class="tabs" role="tablist" aria-label="Sessions"></nav>
+  <button id="b-newsess" class="ghost icon" title="New session: folders or files">+</button></div>
 
 <section id="paths" class="paths">
   <div class="path-side">
@@ -36,6 +43,7 @@
   <datalist id="dl-paths"></datalist>
 </section>
 
+<nav id="tabs" class="tabs subtabs" role="tablist" aria-label="This session's tabs"></nav>
 <main id="view"></main>
 
 <footer id="status" class="status"><span id="st-left">Ready.</span><span id="st-right"></span></footer>

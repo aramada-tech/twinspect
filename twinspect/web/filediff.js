@@ -21,7 +21,7 @@ const FileDiff = (() => {
     t.isXml = !t.binary && XML_RE.test(t.left || "") && XML_RE.test(t.right || "") && t.L.exists && t.R.exists;
     if (t.structure === undefined) t.structure = t.isXml && S.rules.xml_smart !== false;
     t.xml = null;
-    t.undo = []; t.dirtyL = false; t.dirtyR = false; t.curHunk = -1;
+    t.undo = []; t.dirtyL = false; t.dirtyR = false; t.curHunk = -1; t.ack = null; t.stale = null;
     setDiff(t, r.diff);
     t.loaded = true;
   }
@@ -48,7 +48,7 @@ const FileDiff = (() => {
     if (!t.loaded) {
       el.innerHTML = '<div class="empty-note"><span class="spin"></span>Reading…</div>';
       try { await load(t); } catch (e) { el.innerHTML = `<div class="empty-note">${esc(e.message)}</div>`; return fail(e); }
-      if (Twin.S.active !== t.id) return;
+      if (!Twin.isShown(t)) return;
     }
     const meta = (s, dirty) => s.exists ? `${s.binary ? "binary" : esc(s.encoding)} · ${s.binary ? "" : esc(s.eol_name) + " · "}${s.binary ? fmtSize(s.size) : s.lines.length + " lines"}${dirty ? ' · <span class="dirty">changed</span>' : ""}`
       : '<span style="color:var(--diff)">not there - Save creates it</span>';
@@ -59,6 +59,7 @@ const FileDiff = (() => {
       <div class="sep"></div>
       <button id="fd-cr" title="Copy to right: the selected lines, else the current difference (Alt+→)">Copy to right →</button>
       <button id="fd-cl" title="Copy to left: the selected lines, else the current difference (Alt+←)">← Copy to left</button>
+      <button id="fd-ref" class="icon" title="Reload both files from disk (F5) - Ctrl+F5 refreshes every tab">⟳</button>
       <button id="fd-more" title="More">More ▾</button>
       <div class="sep"></div>
       <button id="fd-only" class="${t.onlyChanges ? "on" : ""}" title="Show only the changes with 3 lines around them">Only changes</button>
@@ -69,6 +70,7 @@ const FileDiff = (() => {
       <button id="fd-sl" title="Save the left file (Ctrl+S saves the changed side)" class="${t.dirtyL ? "primary" : ""}" ${t.dirtyL ? "" : "disabled"}>Save left</button>
       <button id="fd-sr" title="Save the right file" class="${t.dirtyR ? "primary" : ""}" ${t.dirtyR ? "" : "disabled"}>Save right</button>
     </div>
+    ${staleBar(t)}
     <div class="fd">
       <div class="fd-heads"><div class="fd-head l"><span class="pth" title="${esc(t.L.path)}">&lrm;${esc(t.L.path || "(none)")}</span><span class="meta">${meta(t.L, t.dirtyL)}</span></div><div></div>
         <div class="fd-head r"><span class="pth" title="${esc(t.R.path)}">&lrm;${esc(t.R.path || "(none)")}</span><span class="meta">${meta(t.R, t.dirtyR)}</span></div><div></div></div>
@@ -87,7 +89,7 @@ const FileDiff = (() => {
         { label: "Copy all changes to the right (take the left file)", run: () => copyAll(t, "lr") },
         { label: "Copy all changes to the left (take the right file)", run: () => copyAll(t, "rl") },
         "-",
-        { label: "Reload both files from disk", run: () => reload(t) },
+        { label: "Reload both files from disk", key: "F5", run: () => refresh(t) },
         { label: "Open the left file in its program", run: () => api("open", { path: t.L.path }, { quiet: true }).catch(fail), disabled: !t.L.exists },
         { label: "Open the right file in its program", run: () => api("open", { path: t.R.path }, { quiet: true }).catch(fail), disabled: !t.R.exists },
       ]);
@@ -95,6 +97,8 @@ const FileDiff = (() => {
     $("#fd-only", el).onclick = () => { t.onlyChanges = !t.onlyChanges; buildDisp(t); mount(t, el); };
     $("#fd-rules", el).onclick = async () => { if (await Twin.rulesDialog()) { t.xml = null; if (t.structure && t.isXml) mount(t, el); else rediff(t); } };
     $("#fd-undo", el).onclick = () => undoEdit(t);
+    $("#fd-ref", el).onclick = () => refresh(t);
+    if ($("#st-reload", el)) { $("#st-reload", el).onclick = () => refresh(t, { force: true }); $("#st-keep", el).onclick = () => keepMine(t); }
     $("#fd-sl", el).onclick = () => save(t, "l");
     $("#fd-sr", el).onclick = () => save(t, "r");
     if (t.isXml) {
@@ -379,7 +383,7 @@ const FileDiff = (() => {
       if (keepHunk) t.curHunk = Math.min(keep, t.hunks.length - 1);
       const scroll = t.el && $("#pa-l", t.el) ? $("#pa-l", t.el).scrollTop : 0;
       t.scroll = scroll;
-      if (Twin.S.active === t.id) mount(t, t.el);
+      if (Twin.isShown(t)) mount(t, t.el);
     } catch (e) { fail(e); }
   }
   function hunkRange(t, h, s) {
@@ -488,16 +492,80 @@ const FileDiff = (() => {
       { label: "Copy the line text", disabled: idx == null, run: () => navigator.clipboard.writeText(lines[idx]).then(() => toast("Copied."), () => toast(lines[idx])) },
     ]);
   }
-  async function reload(t) {
-    if ((t.dirtyL || t.dirtyR) && !(await Twin.confirmBox("Reload from disk?", "<p>Your changes in this tab are dropped.</p>", "Reload", "warn"))) return;
-    t.loaded = false; t.scroll = 0; t.dirty = false; Twin.drawTabs(); mount(t, t.el);
+  /* ---- refresh and watch (UI-11). Each open file's time and size are checked every 2 s and when the window gets the
+     focus. A side changed elsewhere is read again when it holds no edit of yours (the place in the file kept); when it
+     does, a bar asks: reload from disk, or keep your edit (saving it then writes over the other change). */
+  const sideName = (s) => (s.path || "").split(/[\\/]/).pop();
+  function staleBar(t) {
+    if (!t.stale || !t.stale.length) return "";
+    const what = t.stale.map((x) => `The ${x.s === "l" ? "left" : "right"} file <b>${esc(sideName(x.s === "l" ? t.L : t.R))}</b> ${x.gone ? "was deleted" : "changed"}`).join(", ");
+    return `<div class="stale-bar">${what} on disk while you edited it. <button id="st-reload" class="primary">Reload from disk</button> <button id="st-keep">Keep my edit</button></div>`;
   }
+  function known(side) { return side && side.path ? { exists: !!side.exists, mtime: side.exists ? side.mtime : null, size: side.exists ? side.size : null } : null; }
+  async function refresh(t, opts = {}) {
+    if (t.loaded && (t.dirtyL || t.dirtyR) && !opts.force) {
+      if (opts.skipDirty) return false;
+      if (!(await Twin.confirmBox("Reload from disk?", "<p>Your changes in this tab are dropped.</p>", "Reload", "warn"))) return false;
+    }
+    const p = t.el && $("#pa-l", t.el); if (p && Twin.isShown(t)) t.scroll = p.scrollTop;
+    const keep = { structure: t.structure, onlyChanges: t.onlyChanges };
+    t.loaded = false; t.dirty = false; t.stale = null; Object.assign(t, keep);
+    if (Twin.isShown(t)) await mount(t, t.el); else Twin.drawTabs();
+    return true;
+  }
+  let watching = false;
+  async function watch() {
+    if (watching) return;
+    const tabs = Twin.allTabs().filter((t) => t.kind === "file" && t.loaded && !t.binaryBig);
+    const paths = [...new Set(tabs.flatMap((t) => [t.L.path, t.R.path]).filter(Boolean))];
+    if (!paths.length) return;
+    watching = true;
+    let st;
+    try { st = await api("stat", { paths }, { quiet: true }); } catch (e) { watching = false; return; }
+    watching = false;
+    for (const t of tabs) {
+      if (!t.loaded) continue;
+      const changed = [];
+      for (const s of ["l", "r"]) {
+        const side = s === "l" ? t.L : t.R, now = st[side.path], was = known(side);
+        if (!now || !was) continue;
+        const ack = t.ack && t.ack[s];
+        if (ack && ack.mtime === now.mtime && ack.size === now.size && ack.exists === now.exists) continue;
+        if (now.exists !== was.exists || (now.exists && (now.mtime !== was.mtime || now.size !== was.size))) changed.push({ s, gone: !now.exists, now });
+      }
+      if (!changed.length) continue;
+      const mine = changed.filter((x) => (x.s === "l" ? t.dirtyL : t.dirtyR));
+      if (!mine.length) {
+        const names = changed.map((x) => (x.s === "l" ? "The left " : "The right ") + sideName(x.s === "l" ? t.L : t.R)).join(" and ");
+        await refresh(t, { force: true });
+        toast(names + " changed on disk - " + (Twin.isShown(t) ? "read again." : "the tab is read again when you open it."));
+      } else if (!t.stale || t.stale.length !== mine.length) {
+        t.stale = mine; toast(mine.map((x) => (x.s === "l" ? "The left " : "The right ") + sideName(x.s === "l" ? t.L : t.R)).join(" and ") + " changed on disk while you edited it.", true);
+        if (Twin.isShown(t)) mount(t, t.el);
+      }
+    }
+  }
+  function keepMine(t) {
+    t.ack = t.ack || {};
+    for (const x of t.stale || []) { t.ack[x.s] = x.now; const side = x.s === "l" ? t.L : t.R; if (x.now.exists) side.mtime = x.now.mtime; }
+    t.stale = null; mount(t, t.el);
+  }
+  async function refreshAll() {
+    let kept = 0;
+    for (const t of Twin.allTabs().filter((x) => x.kind === "file")) if (!(await refresh(t, { skipDirty: true }))) kept++;
+    if (Twin.P.left && Twin.P.right) await Twin.compare();
+    toast("Everything read again" + (kept ? ` - ${kept} tab(s) with unsaved edits kept as they are.` : "."));
+  }
+  setInterval(watch, 2000);
+  window.addEventListener("focus", () => setTimeout(watch, 50));
+
   async function save(t, s) {
     const side = s === "l" ? t.L : t.R;
     try {
       const r = await api("save", { path: side.path, lines: side.lines, eol: side.eol_name || "LF", encoding: side.encoding || "utf-8",
         final_newline: side.final_newline !== false, expect_mtime: side.exists ? side.mtime : null }, { label: "Saving…" });
-      side.mtime = r.mtime; side.exists = true;
+      side.mtime = r.mtime; side.exists = true; if (r.bytes != null) side.size = r.bytes;
+      if (t.ack) delete t.ack[s];
       if (s === "l") t.dirtyL = false; else t.dirtyR = false;
       markDirty(t);
       toast(`Saved ${side.path.split(/[\\/]/).pop()} - the old file is in History.`);
@@ -544,5 +612,5 @@ const FileDiff = (() => {
 
   Twin.on("theme", () => { const t = Twin.activeTab(); if (t && t.kind === "file") ruler(t); });
   Twin.VIEWS.file = { mount, unmount, key: keyDown };
-  return {};
+  return { refresh, refreshAll, watch };
 })();

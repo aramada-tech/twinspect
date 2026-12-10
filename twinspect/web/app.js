@@ -13,6 +13,7 @@ const Twin = (() => {
   const S = {
     info: null, rules: null, structure: "tree", filter: "all", search: "",
     tabs: [], active: "folders", busy: 0,
+    sessions: [], sid: null,          // UI-14: each session has its own paths, folder state and tabs; S.tabs = the shown one's
   };
 
   // ------------------------------------------------------------------------------------------- API
@@ -140,9 +141,77 @@ const Twin = (() => {
     if (t.dirty && !(await confirmBox("Close without saving?", `<p>${esc(t.title)} has changes that are not saved.</p>`, "Close without saving", "warn"))) return;
     const i = S.tabs.indexOf(t);
     S.tabs.splice(i, 1);
+    if (!S.tabs.length) return closeSession(S.sid, true);           // a file session's only tab
     if (S.active === id) { S.active = null; activate((S.tabs[i - 1] || S.tabs[0]).id); } else drawTabs();
   }
+
+  // ---------------------------------------------------------------------------------------- sessions
+  let sessN = 0;
+  const curSession = () => S.sessions.find((s) => s.id === S.sid);
+  const allTabs = () => S.sessions.flatMap((s) => s.tabs);
+  const isShown = (t) => S.tabs.includes(t) && S.active === t.id;
+  const baseName = (p) => String(p || "").split(/[\\/]/).filter(Boolean).pop() || "";
+  function stash() {
+    const s = curSession(); if (!s) return;
+    const t = activeTab(); if (t && VIEWS[t.kind].unmount) VIEWS[t.kind].unmount(t);
+    Object.assign(s, { tabs: S.tabs, active: S.active, left: P.left, right: P.right, filter: S.filter, structure: S.structure,
+      search: S.search, alwaysFolders: S.alwaysFolders, F: Folders.state() });
+  }
+  function showSession(id) {
+    if (S.sid === id) return;
+    stash();
+    const s = S.sessions.find((x) => x.id === id); if (!s) return;
+    S.sid = id; S.tabs = s.tabs; S.active = null;
+    $("#p-left").value = s.left; $("#p-right").value = s.right;
+    S.filter = s.filter; S.structure = s.structure; S.search = s.search; S.alwaysFolders = s.alwaysFolders;
+    Folders.use(s.F);
+    $("#p-left").placeholder = s.kind === "file" ? "File on the left" : "Folder or file on the left";
+    $("#p-right").placeholder = s.kind === "file" ? "File on the right" : "Folder or file on the right";
+    activate(s.active || (s.tabs[0] && s.tabs[0].id));
+    drawSessions();
+  }
+  function newSession(kind, left, right) {
+    stash();
+    const s = { id: "s" + (++sessN), kind: kind || "", title: kind === "file" ? "New file compare" : "New folder compare",
+      tabs: [], active: null, left: left || "", right: right || "", filter: store.get("filter", "all"),
+      structure: S.structure || "tree", search: "", alwaysFolders: !!S.alwaysFolders, F: Folders.fresh() };
+    s.tabs.push(kind === "file" ? { id: "pick", kind: "pick", title: "Choose two files" } : { id: "folders", kind: "folders", title: "Folders" });
+    s.active = s.tabs[0].id;
+    S.sessions.push(s); S.sid = null; showSession(s.id);
+    if (left && right) compare(); else $("#p-left").focus();
+    return s;
+  }
+  async function closeSession(id, force) {
+    const s = S.sessions.find((x) => x.id === id); if (!s) return;
+    const tabs = s.id === S.sid ? S.tabs : s.tabs;
+    if (!force && tabs.some((t) => t.dirty) && !(await confirmBox("Close the session?", `<p>${esc(s.title)} has files with changes that are not saved.</p>`, "Close without saving", "warn"))) return;
+    const i = S.sessions.indexOf(s);
+    S.sessions.splice(i, 1);
+    if (S.sid === id) {
+      S.sid = null; S.tabs = []; S.active = null;
+      if (!S.sessions.length) { newSession(); return; }
+      showSession((S.sessions[i - 1] || S.sessions[0]).id);
+    } else drawSessions();
+  }
+  const SESS_IC = {
+    folder: '<svg width="14" height="12" viewBox="0 0 16 13"><path d="M1 2.2C1 1.5 1.5 1 2.2 1h3.6l1.6 1.6h6.4c.7 0 1.2.5 1.2 1.2v7.4c0 .7-.5 1.2-1.2 1.2H2.2C1.5 12.4 1 11.9 1 11.2z" fill="#e9b949" stroke="#8a6200" stroke-width=".8"/></svg>',
+    file: '<svg width="12" height="14" viewBox="0 0 12 14"><path d="M1.5.5h6l3 3v9.5H1.5z" fill="#fff" stroke="#4a5a74"/><path d="M3.5 7h5M3.5 9.5h5" stroke="#d23b2e"/></svg>' };
+  function drawSessions() {
+    const n = $("#sessions");
+    n.innerHTML = S.sessions.map((s) => `<div class="tab sess${s.id === S.sid ? " on" : ""}" data-id="${esc(s.id)}" title="${esc(s.left && s.right ? s.left + "\n" + s.right : s.title)}" role="tab">` +
+      `${SESS_IC[s.kind === "file" ? "file" : "folder"]}<span class="${(s.id === S.sid ? S.tabs : s.tabs).some((t) => t.dirty) ? "dirty" : ""}">${esc(s.title)}</span><button class="x" title="Close the session">✕</button></div>`).join("");
+    $$(".tab", n).forEach((el) => {
+      el.addEventListener("mousedown", (e) => { if (e.button === 1) { e.preventDefault(); closeSession(el.dataset.id); } });
+      el.addEventListener("click", (e) => { if (e.target.closest(".x")) closeSession(el.dataset.id); else showSession(el.dataset.id); });
+    });
+    const s = curSession();
+    $("#tabs").hidden = !s || s.kind === "file";
+  }
+  function newSessionMenu(x, y) {
+    menu(x, y, [{ label: "New folder compare", run: () => newSession("folder") }, { label: "New file compare", run: () => newSession("file") }]);
+  }
   function drawTabs() {
+    if (S.sid) drawSessions();
     const n = $("#tabs");
     n.innerHTML = S.tabs.map((t) => `<div class="tab${t.id === S.active ? " on" : ""}" data-id="${esc(t.id)}" title="${esc(t.tip || t.title)}" role="tab">` +
       `<span class="${t.dirty ? "dirty" : ""}">${esc(t.title)}</span>${t.kind === "folders" ? "" : '<button class="x" title="Close (Ctrl+W)">✕</button>'}</div>`).join("");
@@ -165,11 +234,22 @@ const Twin = (() => {
     try { [a, b] = await Promise.all([api("exists", { path: l }, { quiet: true }), api("exists", { path: r }, { quiet: true })]); } catch (e) { return fail(e); }
     $("#p-left").classList.toggle("bad", a.kind === "none"); $("#p-right").classList.toggle("bad", b.kind === "none");
     if (a.kind === "none" || b.kind === "none") return fail(new Error((a.kind === "none" ? "Left" : "Right") + " not found: " + (a.kind === "none" ? l : r)));
-    if (a.kind === "file" && b.kind === "file") return openFiles(l, r);
     if (a.kind !== b.kind) return fail(new Error("One side is a folder and the other a file. Choose two folders or two files."));
+    const s = curSession();
+    if (a.kind === "file" && b.kind === "file") {
+      if (s && !Folders.hasResult() && s.kind !== "folder") {            // a new session given two files is a file session
+        s.kind = "file"; s.title = fileTitle(l, r);
+        const keep = S.tabs.filter((t) => t.kind === "file");
+        S.tabs.length = 0; S.tabs.push(...keep);
+      }
+      return openFiles(l, r);
+    }
+    if (s && s.kind === "file") { newSession("folder", l, r); return; }  // folders typed into a file session: a session of their own
+    if (s) s.kind = "folder";
     activate("folders");
     await Folders.compare(l, r);
   }
+  const fileTitle = (l, r) => baseName(l) === baseName(r) || !baseName(r) ? baseName(l) : baseName(l) + " ↔ " + baseName(r);
   function openFiles(l, r, title) {
     const name = (p) => (p || "").split(/[\\/]/).pop();
     const id = "f:" + l + "|" + r;
@@ -178,8 +258,9 @@ const Twin = (() => {
 
   async function browse(side) {
     const inp = side === "left" ? $("#p-left") : $("#p-right");
+    const kind = (curSession() || {}).kind === "file" ? "file" : "folder";
     try {
-      const r = await api("pick", { kind: "folder", start: inp.value || (side === "left" ? P.right : P.left), title: "Choose the " + side + " folder" }, { label: "Waiting for the folder dialog…" });
+      const r = await api("pick", { kind, start: inp.value || (side === "left" ? P.right : P.left), title: "Choose the " + side + " " + kind }, { label: "Waiting for the " + kind + " dialog…" });
       if (r.error) toast(r.error, true);
       if (r.path) { inp.value = r.path; inp.classList.remove("bad"); if (P.left && P.right) compare(); }
       status("Ready.");
@@ -321,7 +402,7 @@ const Twin = (() => {
   }
 
   function helpDialog() {
-    const k = [["Enter (in a path)", "Compare"], ["F5", "Compare again"], ["Ctrl+S", "Save the file (file tab) / save the session (folders)"],
+    const k = [["Enter (in a path)", "Compare"], ["F5", "Compare again / read the open file tab again"], ["Ctrl+F5", "Refresh everything: the folders and every file tab"], ["Ctrl+S", "Save the file (file tab) / save the session (folders)"],
       ["Double-click / Enter", "Open a file pair, or open / close a folder"], ["→ / ←", "Open / close a folder"],
       ["Ctrl+A", "Select all shown"], ["Ctrl+Shift+→ / ←", "Copy the selection to the right / left"], ["Delete", "Delete the selection (asks which side)"],
       ["Ctrl+Z", "Undo the last copy, delete or save"], ["Alt+↓ / Alt+↑ or F8 / Shift+F8", "Next / previous difference"],
@@ -332,12 +413,147 @@ const Twin = (() => {
       <p class="muted" style="margin-top:14px">Twinspect ${esc(S.info.version)} · settings and backups in ${esc(S.info.home)}</p>`);
   }
 
+  // ---------------------------------------------------------------------------------------- menu bar
+  /* UI-15: Session, Actions, Edit, Search, View, Tools, Help. Each entry runs what a button or key already does;
+     an entry that does not apply to the shown tab is greyed. */
+  function menuItems(m) {
+    const t = activeTab(), inFolders = !!(t && t.kind === "folders" && Folders.hasResult()), inFile = !!(t && t.kind === "file");
+    const tick = (b) => (b ? "✓ " : "   ");
+    const flt = (k, label) => ({ label: tick(S.filter === k) + label, disabled: !inFolders, run: () => Folders.setFilter(k) });
+    const fileKey = (key, opts = {}) => () => VIEWS.file.key(t, new KeyboardEvent("keydown", Object.assign({ key, bubbles: true }, opts)));
+    switch (m) {
+      case "session": return [
+        { label: "New folder compare", run: () => newSession("folder") },
+        { label: "New file compare", run: () => newSession("file") }, "-",
+        { label: "Save this session…", key: "Ctrl+S", disabled: !(P.left && P.right), run: saveSession },
+        { label: "Saved and recent sessions…", run: manageSessions }, "-",
+        { label: "Close the tab", key: "Ctrl+W", disabled: !t || t.kind === "folders" || t.kind === "pick", run: () => closeTab(t.id) },
+        { label: "Close the session", run: () => closeSession(S.sid) }];
+      case "actions": return [
+        { label: "Compare", key: "Enter", run: compare },
+        { label: "Refresh", key: "F5", run: () => (inFile ? FileDiff.refresh(t) : compare()) },
+        { label: "Refresh everything", key: "Ctrl+F5", run: () => FileDiff.refreshAll() }, "-",
+        { label: "Copy to the right", key: inFolders ? "Ctrl+Shift+→" : "Alt+→", disabled: !inFolders && !inFile, run: inFolders ? () => Folders.copySel("lr") : fileKey("ArrowRight", { altKey: true }) },
+        { label: "Copy to the left", key: inFolders ? "Ctrl+Shift+←" : "Alt+←", disabled: !inFolders && !inFile, run: inFolders ? () => Folders.copySel("rl") : fileKey("ArrowLeft", { altKey: true }) },
+        { label: "Delete…", key: "Delete", disabled: !inFolders, run: () => Folders.deleteSel() },
+        { label: "Compare the selected files", key: "Enter", disabled: !inFolders, run: () => Folders.openSelected() }, "-",
+        { label: "Swap the sides", run: () => $("#b-swap").click() }];
+      case "edit": return [
+        { label: "Undo the last copy, delete or save", key: "Ctrl+Z", run: () => undo() },
+        { label: "History…", run: historyDialog }, "-",
+        { label: "Select all shown", key: "Ctrl+A", disabled: !inFolders, run: () => Folders.selectWhere(() => true) },
+        { label: "Select the differences", disabled: !inFolders, run: () => Folders.selectWhere((n) => n.kind === "file" && Folders.fileMatch(n, "diffs_no_orphans")) },
+        { label: "Select the orphans", disabled: !inFolders, run: () => Folders.selectWhere((n) => n.status === "left_only" || n.status === "right_only") },
+        { label: "Clear the selection", disabled: !inFolders, run: () => Folders.selectWhere(() => false) }];
+      case "search": return [
+        { label: "Find a name", key: "Ctrl+F", disabled: !inFolders, run: () => Folders.find() },
+        { label: "Next difference", key: "F8", disabled: !inFile, run: fileKey("F8") },
+        { label: "Previous difference", key: "Shift+F8", disabled: !inFile, run: fileKey("F8", { shiftKey: true }) }];
+      case "view": return [
+        flt("all", "All"), flt("diffs", "Differences"), flt("same", "Identical"), flt("orphans", "One side only"),
+        { label: "More filters…", disabled: !inFolders, run: () => { const b = $("#tb-diffs-dd"); if (b) b.click(); } }, "-",
+        { label: tick(S.structure === "tree") + "Compare files and folder structure", disabled: !inFolders, run: () => Folders.setStructure("tree") },
+        { label: tick(S.structure === "files") + "Only compare files", disabled: !inFolders, run: () => Folders.setStructure("files") },
+        { label: tick(S.structure === "flat") + "Ignore folder structure", disabled: !inFolders, run: () => Folders.setStructure("flat") },
+        { label: tick(S.alwaysFolders) + "Always show folders", disabled: !inFolders, run: () => Folders.toggleAlways() },
+        { label: tick(S.rules && S.rules.minor_is_same) + "Minor differences count as identical", run: () => Folders.toggleMinor() }, "-",
+        { label: "Expand all", disabled: !inFolders, run: () => Folders.expandAll(true) },
+        { label: "Collapse all", disabled: !inFolders, run: () => Folders.expandAll(false) }, "-",
+        { label: "Light / dark", run: toggleTheme }];
+      case "tools": return [
+        { label: "Rules…", run: async () => { if (await rulesDialog()) (inFile ? FileDiff.refresh(t, { force: true }) : Folders.hasResult() && Folders.refresh()); } },
+        { label: "Report…", disabled: !inFolders, run: () => Folders.reportDialog() },
+        { label: "History (undo)…", run: historyDialog }];
+      case "help": return [
+        { label: "Keyboard shortcuts", key: "F1", run: helpDialog },
+        { label: "About Twinspect", run: () => modal("About Twinspect", `<p><b>Twinspect</b> ${esc(S.info.version)}</p><p class="muted">Compare folders and files side by side. Settings and backups in ${esc(S.info.home)}.</p>`) }];
+      default: return [];
+    }
+  }
+  let openMenu = null;
+  on("compared", (d) => {
+    const s = S.sessions.find((x) => x.F === d.state); if (!s) return;
+    s.kind = "folder"; s.title = (baseName(d.left) || d.left) + " ↔ " + (baseName(d.right) || d.right);
+    s.left = d.left; s.right = d.right; drawSessions();
+  });
+  function initMenubar() {
+    $$("#menubar button").forEach((b) => {
+      const show = () => { const r = b.getBoundingClientRect(); openMenu = b.dataset.m; $$("#menubar button").forEach((x) => x.classList.toggle("on", x === b));
+        menu(r.left, r.bottom + 2, menuItems(b.dataset.m)); };
+      b.addEventListener("click", (e) => { e.stopPropagation(); if (openMenu === b.dataset.m && !$("#menu").hidden) { $("#menu").hidden = true; openMenu = null; b.classList.remove("on"); } else show(); });
+      b.addEventListener("mouseenter", () => { if (openMenu && !$("#menu").hidden && openMenu !== b.dataset.m) show(); });
+    });
+    new MutationObserver(() => { if ($("#menu").hidden) { openMenu = null; $$("#menubar button").forEach((x) => x.classList.remove("on")); } })
+      .observe($("#menu"), { attributes: true, attributeFilter: ["hidden"] });
+  }
+  VIEWS.pick = { mount(t, el) { el.innerHTML = '<div class="empty-note">Choose a file on each side above and press <b>Compare</b> - or drop two files on the window. The comparison opens in this session.</div>'; } };
+
   // --------------------------------------------------------------------------------------------- start
+  /* ---- drop a folder or file from the file manager (UI-10). The page gets the name and the contents, never the
+     path: the server finds the place by name and keeps it only if its contents match. Two at once = both sides. */
+  const readAll = (dir) => new Promise((res) => { const r = dir.createReader(), all = [];
+    const step = () => r.readEntries((b) => { if (!b.length || all.length > 5000) return res(all); all.push(...b); step(); }, () => res(all)); step(); });
+  const fileOf = (en) => new Promise((res) => en.file(res, () => res(null)));
+  async function fingerprint(en) {
+    if (en.isFile) { const f = await fileOf(en); return { kind: "file", fp: f ? { size: f.size, mtime: f.lastModified } : {} }; }
+    const kids = await readAll(en), children = [];
+    for (const k of kids.slice(0, 30)) {
+      if (k.isDirectory) children.push({ name: k.name, dir: true });
+      else { const f = await fileOf(k); children.push({ name: k.name, dir: false, size: f ? f.size : null }); }
+    }
+    return { kind: "dir", fp: { children, count: kids.length > 5000 ? null : kids.length } };
+  }
+  async function whereIs(en) {
+    const { kind, fp } = await fingerprint(en);
+    const r = await api("locate", { name: en.name, kind, fp, near: [P.left, P.right] }, { label: "Looking for “" + en.name + "”…" });
+    return r.found || [];
+  }
+  function choose(name, paths, x, y) {
+    return new Promise((res) => { if (paths.length === 1) return res(paths[0]);
+      menu(x, y, [{ head: "Several places hold “" + name + "” - which one?" }, ...paths.slice(0, 12).map((p) => ({ label: p, run: () => res(p) }))]); });
+  }
+  function dropZones(on) {
+    let z = $("#dropzones");
+    if (!on) { if (z) z.remove(); return; }
+    if (z) return;
+    z = document.createElement("div"); z.id = "dropzones";
+    z.innerHTML = '<div class="dz" data-side="left">Drop for the <b>left</b> side</div><div class="dz" data-side="right">Drop for the <b>right</b> side</div>';
+    document.body.appendChild(z);
+  }
+  function initDrop() {
+    const isFiles = (e) => e.dataTransfer && [...e.dataTransfer.types].includes("Files");
+    let depth = 0;
+    window.addEventListener("dragenter", (e) => { if (!isFiles(e)) return; e.preventDefault(); depth++; dropZones(true); });
+    window.addEventListener("dragleave", (e) => { if (!isFiles(e)) return; if (--depth <= 0) { depth = 0; dropZones(false); } });
+    window.addEventListener("dragover", (e) => { if (!isFiles(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = "copy";
+      const side = e.clientX < innerWidth / 2 ? "left" : "right";
+      document.querySelectorAll("#dropzones .dz").forEach((d) => d.classList.toggle("on", d.dataset.side === side)); });
+    window.addEventListener("drop", async (e) => {
+      if (!isFiles(e)) return;
+      e.preventDefault(); depth = 0; dropZones(false);
+      const ents = [...e.dataTransfer.items].map((i) => i.webkitGetAsEntry && i.webkitGetAsEntry()).filter(Boolean).slice(0, 2);
+      if (!ents.length) return;
+      const x = e.clientX, y = e.clientY, side = x < innerWidth / 2 ? "left" : "right";
+      try {
+        const got = [];
+        for (const en of ents) {
+          const found = await whereIs(en);
+          if (!found.length) return toast("Could not find where “" + en.name + "” is: a window is told a dropped item's name, never its path, and no folder near your recent comparisons holds the same contents. Paste the path, use Browse…, or drop the folders on Twinspect itself (its icon).", true);
+          got.push(await choose(en.name, found, x, y));
+        }
+        if (got.length === 2) P.set(got[0], got[1]);
+        else if (side === "left") P.set(got[0], null); else P.set(null, got[0]);
+        $("#p-left").classList.remove("bad"); $("#p-right").classList.remove("bad");
+        if (P.left && P.right) compare(); else toast("Now drop or choose the " + (P.left ? "right" : "left") + " side.");
+      } catch (err) { fail(err); }
+    });
+  }
   async function start() {
     setTheme(store.get("theme", ""));
     try { S.info = await api("version", {}, { quiet: true }); } catch (e) { return fail(e); }
     S.rules = Object.assign({}, S.info.rules, store.get("rules", {}));
-    S.filter = store.get("filter", "all"); S.structure = store.get("structure", "tree");
+    S.filter = store.get("filter", "all"); S.structure = store.get("structure", "tree"); S.alwaysFolders = store.get("alwaysFolders", false);
+    if (!["tree", "files", "flat"].includes(S.structure)) S.structure = "tree";
     $("#b-compare").addEventListener("click", compare);
     ["#p-left", "#p-right"].forEach((s) => $(s).addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); compare(); } }));
     $("#b-pick-left").addEventListener("click", () => browse("left"));
@@ -348,10 +564,13 @@ const Twin = (() => {
     $("#b-theme").addEventListener("click", toggleTheme);
     $("#b-help").addEventListener("click", helpDialog);
     document.addEventListener("keydown", globalKey);
-    window.addEventListener("beforeunload", (e) => { if (S.tabs.some((t) => t.dirty)) { e.preventDefault(); e.returnValue = ""; } });
+    initDrop();
+    window.addEventListener("beforeunload", (e) => { if (allTabs().some((t) => t.dirty)) { e.preventDefault(); e.returnValue = ""; } });
     const ping = () => api("ping", {}, { quiet: true }).catch(() => {});
     ping(); setInterval(ping, 15000);
-    addTab({ id: "folders", kind: "folders", title: "Folders" });
+    initMenubar();
+    $("#b-newsess").addEventListener("click", (e) => { const r = e.currentTarget.getBoundingClientRect(); newSessionMenu(r.left, r.bottom + 4); });
+    newSession();
     loadSessions().catch(() => {});
     const st = S.info.start || {};
     if (st.left || st.right) { P.set(st.left, st.right); if (st.left && st.right) compare(); }
@@ -360,7 +579,8 @@ const Twin = (() => {
     if (!$("#modal").hidden || !$("#menu").hidden) return;
     const t = activeTab();
     if (e.key === "F1") { e.preventDefault(); return helpDialog(); }
-    if (e.key === "F5") { e.preventDefault(); return compare(); }
+    if (e.key === "F5" && (e.ctrlKey || e.shiftKey)) { e.preventDefault(); return FileDiff.refreshAll(); }
+    if (e.key === "F5") { e.preventDefault(); return t && t.kind === "file" ? FileDiff.refresh(t) : compare(); }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "w") { e.preventDefault(); if (t) closeTab(t.id); return; }
     if (t && VIEWS[t.kind].key) VIEWS[t.kind].key(t, e);
     if (e.defaultPrevented) return;
@@ -368,5 +588,6 @@ const Twin = (() => {
   }
 
   return { $, $$, esc, api, toast, fail, status, modal, confirmBox, menu, store, S, P, VIEWS, addTab, activate, closeTab, drawTabs, activeTab,
+    allTabs, isShown, newSession, showSession, closeSession,
     compare, openFiles, rulesDialog, saveSession, undo, on, emit, start, busy };
 })();
