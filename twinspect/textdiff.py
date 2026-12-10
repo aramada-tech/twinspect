@@ -51,11 +51,14 @@ def _block(rows, a, b, na, nb, tag, i1, i2, j1, j2):
             rows.append({"l": None, "r": ri, "kind": "ins", "ls": [], "rs": []})
 
 
-def diff(a_lines: list, b_lines: list, rules: Rules | dict | None = None) -> dict:
+def diff(a_lines: list, b_lines: list, rules: Rules | dict | None = None, name: str | None = None) -> dict:
+    """`name` (a file name or path) tells the language, for the ignore_comments rule."""
     rules = rules if isinstance(rules, Rules) else Rules.from_dict(rules)
     a, b = list(a_lines), list(b_lines)
-    na = [rules.norm(x) for x in a]
-    nb = [rules.norm(x) for x in b]
+    ca, only_a = rules.code_lines(a, name)
+    cb, only_b = rules.code_lines(b, name)
+    na = [rules.norm(x) for x in ca]
+    nb = [rules.norm(x) for x in cb]
     # common head and tail first: most edits are small, and this keeps big files fast
     p = 0
     while p < len(na) and p < len(nb) and na[p] == nb[p]:
@@ -70,6 +73,12 @@ def diff(a_lines: list, b_lines: list, rules: Rules | dict | None = None) -> dic
     for tag, i1, i2, j1, j2 in sm.get_opcodes():
         _block(rows, a, b, na, nb, tag, p + i1, p + i2, p + j1, p + j2)
     _block(rows, a, b, na, nb, "equal", len(a) - s, len(a), len(b) - s, len(b))
+    if only_a or only_b:                         # a line that holds only a comment counts as blank
+        for r in rows:
+            la = r["l"] is None or r["l"] in only_a or not a[r["l"]].strip()
+            rb = r["r"] is None or r["r"] in only_b or not b[r["r"]].strip()
+            if r["kind"] in ("del", "ins", "change") and la and rb and (r["l"] in only_a or r["r"] in only_b):
+                r["kind"] = "minor"
     if rules.ignore_blank_lines:
         for r in rows:
             if r["kind"] in ("del", "ins"):
@@ -99,7 +108,7 @@ def diff(a_lines: list, b_lines: list, rules: Rules | dict | None = None) -> dic
 def unified(a_lines: list, b_lines: list, a_name: str = "left", b_name: str = "right", context: int = 3,
             rules: Rules | None = None) -> str:
     """A unified diff (for the command line and reports); honours the rules by diffing the aligned rows."""
-    d = diff(a_lines, b_lines, rules)
+    d = diff(a_lines, b_lines, rules, a_name)
     rows = d["rows"]
     out = [f"--- {a_name}", f"+++ {b_name}"]
     spans = []                                   # hunks whose context touches are printed as one

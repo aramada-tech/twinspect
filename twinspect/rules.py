@@ -10,6 +10,11 @@ Text rules (content method, text files only)
   ignore_all_space     every space and tab
   ignore_case
   ignore_blank_lines
+  ignore_comments      /* */ and // comments in C-style source files (.c .h .cpp .java .js ...); a line that
+                       holds only a comment counts as blank
+xml_smart          XML / ARXML files compare by structure: elements matched by SHORT-NAME, name or id, order
+                   and layout ignored (default on; see xmlcompare.py)
+xml_ignore_attrs   attributes left out of the XML compare (default UUID)
 minor_is_same  a minor difference counts as identical in filters and counts (default on)
 """
 from __future__ import annotations
@@ -26,6 +31,67 @@ CASE_INSENSITIVE = os.name == "nt"
 _WS = re.compile(r"[ \t]+")
 _ALLWS = re.compile(r"[ \t]")
 
+# Files whose comments are /* ... */ and // ... (C and the languages that took its comment syntax).
+C_STYLE = {".c", ".h", ".cc", ".cpp", ".cxx", ".c++", ".hh", ".hpp", ".hxx", ".h++", ".inl", ".ipp", ".tpp",
+           ".java", ".js", ".mjs", ".cjs", ".jsx", ".ts", ".tsx", ".cs", ".go", ".rs", ".swift", ".kt", ".kts",
+           ".scala", ".dart", ".m", ".mm", ".php", ".groovy", ".gradle", ".proto", ".jsonc"}
+
+
+def has_c_comments(name) -> bool:
+    """True when the file name says its comments are C-style (/* */ and //)."""
+    return bool(name) and os.path.splitext(str(name))[1].lower() in C_STYLE
+
+
+def strip_c_comments(lines: list) -> tuple[list, set]:
+    """The lines with every /* */ and // comment taken out (strings and character literals kept), and the
+    numbers of the lines a comment was taken from. A block comment inside a line becomes one space, so
+    `a/*x*/b` stays two words; a line that lost a comment loses its trailing spaces too."""
+    out, touched = [], set()
+    in_block = False
+    for i, line in enumerate(lines):
+        buf, j, n, quote, cut = [], 0, len(line), "", in_block
+        while j < n:
+            c = line[j]
+            if in_block:
+                k = line.find("*/", j)
+                if k < 0:
+                    j = n
+                else:
+                    in_block, j = False, k + 2
+                    buf.append(" ")
+                continue
+            if quote:
+                buf.append(c)
+                if c == "\\" and j + 1 < n:
+                    buf.append(line[j + 1])
+                    j += 2
+                    continue
+                if c == quote:
+                    quote = ""
+                j += 1
+                continue
+            if c in "\"'":
+                quote = c
+                buf.append(c)
+                j += 1
+                continue
+            if c == "/" and j + 1 < n and line[j + 1] == "/":
+                cut = True
+                j = n
+                continue
+            if c == "/" and j + 1 < n and line[j + 1] == "*":
+                cut, in_block = True, True
+                j += 2
+                continue
+            buf.append(c)
+            j += 1
+        s = "".join(buf)
+        if cut:
+            touched.add(i)
+            s = s.rstrip(" \t")
+        out.append(s)
+    return out, touched
+
 
 @dataclass
 class Rules:
@@ -36,6 +102,9 @@ class Rules:
     ignore_all_space: bool = False
     ignore_case: bool = False
     ignore_blank_lines: bool = False
+    ignore_comments: bool = False
+    xml_smart: bool = True
+    xml_ignore_attrs: list = field(default_factory=lambda: ["UUID"])
     minor_is_same: bool = True
     time_tolerance: float = 2.0
     excludes: list = field(default_factory=lambda: list(DEFAULT_EXCLUDES))
@@ -48,7 +117,7 @@ class Rules:
         for k, v in (d or {}).items():
             if not hasattr(r, k):
                 continue
-            if k in ("excludes", "includes"):
+            if k in ("excludes", "includes", "xml_ignore_attrs"):
                 if isinstance(v, str):
                     v = [x.strip() for x in re.split(r"[;\n,]", v) if x.strip()]
                 v = [str(x) for x in (v or [])]
@@ -70,7 +139,7 @@ class Rules:
     # -------------------------------------------------------------------------------------- text rules
     def text_rules_on(self) -> bool:
         return any((self.ignore_eol, self.ignore_trailing, self.ignore_space_change, self.ignore_all_space,
-                    self.ignore_case, self.ignore_blank_lines))
+                    self.ignore_case, self.ignore_blank_lines, self.ignore_comments))
 
     def norm(self, line: str) -> str:
         """A line as the text rules see it (the line has no line ending)."""
@@ -86,8 +155,17 @@ class Rules:
             s = s.lower()
         return s
 
-    def norm_lines(self, lines: list) -> list:
-        out = [self.norm(x) for x in lines]
+    def code_lines(self, lines: list, name=None) -> tuple[list, set]:
+        """The lines with comments taken out when ignore_comments is on and the file is C-style (else as they
+        are), and the numbers of the lines that held only a comment (blank once it is taken out)."""
+        if not (self.ignore_comments and has_c_comments(name)):
+            return list(lines), set()
+        out, touched = strip_c_comments(lines)
+        return out, {i for i in touched if not out[i].strip()}
+
+    def norm_lines(self, lines: list, name=None) -> list:
+        code, only_comment = self.code_lines(lines, name)
+        out = [self.norm(x) for i, x in enumerate(code) if i not in only_comment]
         if self.ignore_blank_lines:
             out = [x for x in out if x.strip()]
         return out

@@ -213,3 +213,35 @@ main#view { flex: 1; min-height: 0; display: flex; flex-direction: column; }
   .fhead .num, .frow .num, .fhead .tm, .frow .tm { display: none; }
   .brand .ver { display: none; }
 }
+
+/* XML by structure */
+.xs { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.xs-bar { display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-bottom: 1px solid var(--line); background: var(--panel); }
+.xs-bar input { width: 280px; }
+.xs-list { flex: 1; min-height: 0; overflow: auto; padding: 4px 0 20px; }
+.xs-where { font: 600 12px var(--code); padding: 8px 12px 3px; color: var(--fg); position: sticky; top: 0; background: var(--bg); border-bottom: 1px solid var(--line); }
+.xs-row { display: grid; grid-template-columns: 22px minmax(180px, 38%) 1fr; gap: 8px; padding: 3px 12px 3px 22px; cursor: pointer; font: 12px var(--code); align-items: baseline; }
+.xs-row:hover { background: var(--hover); }
+.xs-row.sel { background: var(--sel); }
+.xs-row { grid-template-columns: 22px minmax(180px, 38%) 1fr auto; }
+.xs-act { display: flex; gap: 2px; visibility: hidden; }
+.xs-row:hover .xs-act, .xs-row.sel .xs-act { visibility: visible; }
+.xs-act button { padding: 0 9px; height: 20px; line-height: 18px; font-size: 12px; font-weight: 700; }
+.xs-act button.to-r { color: var(--left); } .xs-act button.to-l { color: var(--right); }
+.xs-ic { font-weight: 700; text-align: center; }
+.xs-ic.diff { color: var(--diff); } .xs-ic.lo { color: var(--left); } .xs-ic.ro { color: var(--right); }
+.xs-what { color: var(--mut); overflow-wrap: anywhere; }
+.xs-val { overflow-wrap: anywhere; }
+.xs-l { color: var(--left); } .xs-r { color: var(--right); }
+
+.ln.sel::after { content: ""; position: absolute; inset: 0; background: var(--acc); opacity: .16; pointer-events: none; }
+.ln.sel .no { color: var(--fg); font-weight: 700; }
+
+/* drag a selection onto the other side */
+.fgrid { position: relative; }
+.drop-zone { position: absolute; pointer-events: none; border: 2px dashed var(--line); border-radius: 6px; z-index: 5; transition: background .1s; }
+.drop-zone.to-r { border-color: var(--right); } .drop-zone.to-l { border-color: var(--left); }
+.drop-zone.over.to-r { background: color-mix(in srgb, var(--right) 12%, transparent); }
+.drop-zone.over.to-l { background: color-mix(in srgb, var(--left) 12%, transparent); }
+.drag-ghost { position: fixed; z-index: 100; pointer-events: none; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 5px 9px; font-size: 12px; box-shadow: 0 4px 14px rgba(0,0,0,.18); max-width: 360px; }
+.drag-ghost .go { color: var(--acc); font-weight: 600; }

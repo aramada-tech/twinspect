@@ -4,6 +4,7 @@
 const FileDiff = (() => {
   const { $, $$, esc, api, toast, fail, status, modal, menu, store, S } = Twin;
   const LH = 20;
+  const XML_RE = /\.(xml|arxml|xsd|xsl|xslt|xaml|xlf|resx|csproj|vcxproj|props|targets|config|manifest|plist|pom|wsdl|svg|kml|gpx|dita|fxml|xhtml|rss|atom)$/i;
   let charW = 0;
   function measure() {
     if (charW) return charW;
@@ -17,6 +18,9 @@ const FileDiff = (() => {
     const r = await api("filediff", { left: t.left, right: t.right, rules: S.rules }, { label: "Reading the files…" });
     t.L = r.left; t.R = r.right; t.binary = r.binary || null;
     t.lang = Syntax.lang(t.left || t.right) || Syntax.lang(t.right);
+    t.isXml = !t.binary && XML_RE.test(t.left || "") && XML_RE.test(t.right || "") && t.L.exists && t.R.exists;
+    if (t.structure === undefined) t.structure = t.isXml && S.rules.xml_smart !== false;
+    t.xml = null;
     t.undo = []; t.dirtyL = false; t.dirtyR = false; t.curHunk = -1;
     setDiff(t, r.diff);
     t.loaded = true;
@@ -53,12 +57,13 @@ const FileDiff = (() => {
       <button id="fd-next" title="Next difference (Alt+↓ / F8)">Next ▼</button>
       <span id="fd-pos" class="muted"></span>
       <div class="sep"></div>
-      <button id="fd-cr" title="Copy this change to the right (Alt+→)">Copy change →</button>
-      <button id="fd-cl" title="Copy this change to the left (Alt+←)">← Copy change</button>
+      <button id="fd-cr" title="Copy to right: the selected lines, else the current difference (Alt+→)">Copy to right →</button>
+      <button id="fd-cl" title="Copy to left: the selected lines, else the current difference (Alt+←)">← Copy to left</button>
       <button id="fd-more" title="More">More ▾</button>
       <div class="sep"></div>
       <button id="fd-only" class="${t.onlyChanges ? "on" : ""}" title="Show only the changes with 3 lines around them">Only changes</button>
       <button id="fd-rules" title="Ignore spaces, case, line endings…">Rules…</button>
+      ${t.isXml ? `<div class="sep"></div><div class="seg"><button id="fd-xs" class="${t.structure ? "on" : ""}" title="Compare the XML by structure: elements matched by SHORT-NAME, name or id; order and layout ignored">Structure</button><button id="fd-xt" class="${t.structure ? "" : "on"}" title="Compare the lines of text">Text</button></div>` : ""}
       <div class="grow"></div>
       <button id="fd-undo" title="Undo the last edit in this tab (Ctrl+Z)" ${t.undo.length ? "" : "disabled"}>Undo edit</button>
       <button id="fd-sl" title="Save the left file (Ctrl+S saves the changed side)" class="${t.dirtyL ? "primary" : ""}" ${t.dirtyL ? "" : "disabled"}>Save left</button>
@@ -67,14 +72,15 @@ const FileDiff = (() => {
     <div class="fd">
       <div class="fd-heads"><div class="fd-head l"><span class="pth" title="${esc(t.L.path)}">&lrm;${esc(t.L.path || "(none)")}</span><span class="meta">${meta(t.L, t.dirtyL)}</span></div><div></div>
         <div class="fd-head r"><span class="pth" title="${esc(t.R.path)}">&lrm;${esc(t.R.path || "(none)")}</span><span class="meta">${meta(t.R, t.dirtyR)}</span></div><div></div></div>
-      ${t.binary ? `<div class="binary-note">${t.binary.too_big ? "Too big to show as text." : "Binary files."} ${t.binary.same ? "<b>They are identical.</b>" : "<b>They differ.</b>"}<br><span class="muted">${fmtSize(t.L.size)} / ${fmtSize(t.R.size)}</span></div>` :
+      ${t.structure && t.isXml ? `<div class="xs" id="xs"><div class="empty-note"><span class="spin"></span>Comparing the XML structure…</div></div>` :
+      t.binary ? `<div class="binary-note">${t.binary.too_big ? "Too big to show as text." : "Binary files."} ${t.binary.same ? "<b>They are identical.</b>" : "<b>They differ.</b>"}<br><span class="muted">${fmtSize(t.L.size)} / ${fmtSize(t.R.size)}</span></div>` :
       `<div class="fd-body"><div class="pane" id="pa-l" tabindex="0"><div class="spacer"></div></div><div class="gut"><div class="gin"></div></div>
         <div class="pane" id="pa-r" tabindex="0"><div class="spacer"></div></div><div class="ruler" title="Click to jump"><canvas></canvas></div></div>`}
     </div>`;
     $("#fd-prev", el).onclick = () => go(t, -1);
     $("#fd-next", el).onclick = () => go(t, 1);
-    $("#fd-cr", el).onclick = () => copyHunk(t, "lr");
-    $("#fd-cl", el).onclick = () => copyHunk(t, "rl");
+    $("#fd-cr", el).onclick = () => copyAny(t, "lr");
+    $("#fd-cl", el).onclick = () => copyAny(t, "rl");
     $("#fd-more", el).onclick = (e) => {
       const r = e.currentTarget.getBoundingClientRect();
       menu(r.left, r.bottom + 4, [
@@ -87,10 +93,15 @@ const FileDiff = (() => {
       ]);
     };
     $("#fd-only", el).onclick = () => { t.onlyChanges = !t.onlyChanges; buildDisp(t); mount(t, el); };
-    $("#fd-rules", el).onclick = async () => { if (await Twin.rulesDialog()) rediff(t); };
+    $("#fd-rules", el).onclick = async () => { if (await Twin.rulesDialog()) { t.xml = null; if (t.structure && t.isXml) mount(t, el); else rediff(t); } };
     $("#fd-undo", el).onclick = () => undoEdit(t);
     $("#fd-sl", el).onclick = () => save(t, "l");
     $("#fd-sr", el).onclick = () => save(t, "r");
+    if (t.isXml) {
+      $("#fd-xs", el).onclick = () => { if (!t.structure) { t.structure = true; mount(t, el); } };
+      $("#fd-xt", el).onclick = () => { if (t.structure) { t.structure = false; mount(t, el); } };
+    }
+    if (t.structure && t.isXml) { structure(t, el); return; }
     if (t.binary) { info(t); return; }
     const pl = $("#pa-l", el), pr = $("#pa-r", el);
     let lock = false;
@@ -101,7 +112,16 @@ const FileDiff = (() => {
     };
     pl.addEventListener("scroll", sync(pl, pr)); pr.addEventListener("scroll", sync(pr, pl));
     [pl, pr].forEach((p) => {
-      p.addEventListener("dblclick", (e) => editAt(t, e));
+      p.addEventListener("mousedown", (e) => {
+        if (e.button !== 0 || e.target.closest("input")) return;
+        const hit = rowAtEvent(t, e); if (!hit) return;
+        if (e.detail === 2) { e.preventDefault(); return editAt(t, e); }   // rows are redrawn: no dblclick event
+        const di = t.disp[hit.k];
+        if (e.shiftKey && t.selA != null) t.selB = di; else { t.selA = di; t.selB = di; }
+        const h = t.hunks.findIndex((hh) => hh.first <= di && di <= hh.last);
+        if (h >= 0) t.curHunk = h;
+        draw(t); info(t);
+      });
       p.addEventListener("contextmenu", (e) => lineMenu(t, e));
       p.addEventListener("wheel", () => {}, { passive: true });
     });
@@ -140,7 +160,7 @@ const FileDiff = (() => {
         hl += s; hr += s; continue;
       }
       const row = t.rows[di];
-      const cur = ch && di >= ch.first && di <= ch.last ? " cur" : "";
+      const cur = (ch && di >= ch.first && di <= ch.last ? " cur" : "") + (inSel(t, di) ? " sel" : "");
       hl += line(t, row, "l", k, cur); hr += line(t, row, "r", k, cur);
     }
     // gutter buttons at the first row of each change on screen
@@ -153,6 +173,10 @@ const FileDiff = (() => {
     const g = $(".gin", t.el);
     g.innerHTML = hg; g.style.transform = `translateY(${-top}px)`; g.style.position = "relative";
     $$("button", g).forEach((bt) => bt.addEventListener("click", () => { t.curHunk = +bt.dataset.h; copyHunk(t, bt.dataset.d); }));
+  }
+  function inSel(t, di) {
+    if (t.selA == null) return false;
+    return di >= Math.min(t.selA, t.selB) && di <= Math.max(t.selA, t.selB);
   }
   function line(t, row, s, k, cur) {
     const idx = row[s], lines = s === "l" ? t.L.lines : t.R.lines, st = s === "l" ? t.stL : t.stR;
@@ -184,15 +208,156 @@ const FileDiff = (() => {
     `${t.L.lines.length} / ${t.R.lines.length} lines${t.lang ? " · " + t.lang.toUpperCase() : ""}`);
     const p = $("#fd-pos", t.el);
     if (p) p.textContent = t.hunks.length ? `${t.curHunk >= 0 ? t.curHunk + 1 : "–"} of ${t.hunks.length}` : "no differences";
-    ["#fd-prev", "#fd-next", "#fd-cr", "#fd-cl"].forEach((q) => { const b = $(q, t.el); if (b) b.disabled = !t.hunks.length; });
+    ["#fd-prev", "#fd-next"].forEach((q) => { const b = $(q, t.el); if (b) b.disabled = !t.hunks.length; });
+    ["#fd-cr", "#fd-cl"].forEach((q) => { const b = $(q, t.el); if (b) b.disabled = !t.hunks.length && t.selA == null; });
   }
 
   // ---------------------------------------------------------------------------------------- moving
   function go(t, d) {
+    if (t.structure && t.isXml) return xmove(t, d);
     if (!t.hunks.length) return;
     if (t.curHunk < 0) t.curHunk = d > 0 ? 0 : t.hunks.length - 1;
     else t.curHunk = Math.max(0, Math.min(t.hunks.length - 1, t.curHunk + d));
     scrollToHunk(t);
+  }
+  // ------------------------------------------------------------------------------- XML by structure
+  const XKIND = { changed: ["≠", "Changed", "diff"], removed: ["◀", "Only left", "lo"], added: ["▶", "Only right", "ro"] };
+  /** What → and ← do for one change, in words (buttons, menu, toast). */
+  function xverbs(ch) {
+    if (ch.kind === "removed") return { lr: "Copy to right (insert it in the right file)", rl: "Remove from left" };
+    if (ch.kind === "added") return { lr: "Remove from right", rl: "Copy to left (insert it in the left file)" };
+    return { lr: "Copy to right (the right takes the left value)", rl: "Copy to left (the left takes the right value)" };
+  }
+  async function structure(t, el) {
+    const box = $("#xs", el);
+    if (!t.xml) {
+      try { t.xml = await api("xmldiff", { a: t.L.lines, b: t.R.lines, rules: S.rules }, { quiet: true }); }
+      catch (e) { t.xml = { error: e.message }; }
+      if (!box.isConnected) return;
+    }
+    const x = t.xml;
+    if (x.error) {
+      box.innerHTML = `<div class="empty-note">Not compared by structure: ${esc(x.error)}<br><br><button id="xs-text">Show the text compare</button></div>`;
+      $("#xs-text", box).onclick = () => { t.structure = false; mount(t, el); };
+      status("Not compared by structure", "");
+      return;
+    }
+    const c = x.counts || {};
+    const n = x.changes.length;
+    if (t.xsel != null && t.xsel >= n) t.xsel = n ? n - 1 : null;
+    if (t.xsel == null && n) t.xsel = 0;                // like the cursor on the first difference
+    $$("#fd-only", el).forEach((b) => { b.disabled = true; });
+    const syncBar = () => {
+      ["#fd-cr", "#fd-cl"].forEach((q) => { const b = $(q, el); if (b) b.disabled = t.xsel == null; });
+      ["#fd-prev", "#fd-next"].forEach((q) => { const b = $(q, el); if (b) b.disabled = !n; });
+      const pos = $("#fd-pos", el); if (pos) pos.textContent = n ? `${t.xsel != null ? t.xsel + 1 : "–"} of ${n}` : "no differences";
+      const cr = $("#fd-cr", el), cl = $("#fd-cl", el);
+      if (t.xsel != null && cr) { const v = xverbs(x.changes[t.xsel]); cr.title = v.lr + " (Alt+→)"; cl.title = v.rl + " (Alt+←)"; }
+    };
+    syncBar();
+    status(n ? `<b>${n}${x.truncated ? "+" : ""}</b> XML change(s) · ${c.changed || 0} changed, ${c.removed || 0} only left, ${c.added || 0} only right`
+      : "<b>Same XML content</b> · order or layout may differ", "XML by structure");
+    if (!n) {
+      const ign = S.rules.xml_ignore_attrs || [];
+      box.innerHTML = `<div class="empty-note"><b>Same XML content.</b><br><span class="muted">Elements are matched by SHORT-NAME, name or id; order and indentation${ign.length ? " and the attributes " + esc(ign.join(", ")) : ""} are ignored.</span></div>`;
+      return;
+    }
+    box.innerHTML = `<div class="xs-bar"><input id="xs-q" placeholder="Filter by name, path or value" value="${esc(t.xq || "")}">
+        <div class="seg" id="xs-k">${[["", "All"], ["changed", "Changed"], ["removed", "Only left"], ["added", "Only right"]].map(([k, l]) => `<button data-k="${k}" class="${(t.xk || "") === k ? "on" : ""}">${l}${k ? ` <span class="muted">${c[k] || 0}</span>` : ""}</button>`).join("")}</div>
+        <span class="muted">→ / ← copy a value or a whole container (Alt+→ / Alt+←) · double-click shows it in the text</span></div>
+      <div class="xs-list" id="xs-list" tabindex="0"></div>`;
+    const list = $("#xs-list", box);
+    const paint = () => {
+      const q = (t.xq || "").toLowerCase(), k = t.xk || "";
+      let html = "", last = null, shown = 0;
+      t.xvis = [];
+      x.changes.forEach((ch, i) => {
+        if (k && ch.kind !== k) return;
+        if (q && ![ch.where, ch.what, ch.left, ch.right].some((v) => v && String(v).toLowerCase().includes(q))) return;
+        if (++shown > 3000) return;
+        t.xvis.push(i);
+        if (ch.where !== last) { html += `<div class="xs-where">${esc(ch.where)}</div>`; last = ch.where; }
+        const [ic, lab, cls] = XKIND[ch.kind];
+        const v = xverbs(ch);
+        const val = ch.kind === "changed" ? `<span class="xs-l">${esc(ch.left ?? "")}</span> <span class="muted">→</span> <span class="xs-r">${esc(ch.right ?? "")}</span>`
+          : ch.kind === "removed" ? `<span class="xs-l">${esc(ch.left ?? "")}</span>` : `<span class="xs-r">${esc(ch.right ?? "")}</span>`;
+        html += `<div class="xs-row${t.xsel === i ? " sel" : ""}" data-i="${i}" title="${lab} - left line ${ch.ll}, right line ${ch.rl}"><span class="xs-ic ${cls}">${ic}</span><span class="xs-what">${esc(ch.what || "(element)")}</span><span class="xs-val">${val}</span>`
+          + `<span class="xs-act"><button class="to-r" data-d="lr" title="${esc(v.lr)}">→</button><button class="to-l" data-d="rl" title="${esc(v.rl)}">←</button></span></div>`;
+      });
+      if (shown > 3000) html += `<div class="empty-note">${shown - 3000} more - narrow the filter.</div>`;
+      list.innerHTML = html || '<div class="empty-note">Nothing matches the filter.</div>';
+      const s = t.xsel != null && $(`.xs-row[data-i="${t.xsel}"]`, list);
+      if (s) s.scrollIntoView({ block: "nearest" });
+    };
+    t.xpaint = () => { $$(".xs-row", list).forEach((r) => r.classList.toggle("sel", +r.dataset.i === t.xsel)); syncBar();
+      const s = t.xsel != null && $(`.xs-row[data-i="${t.xsel}"]`, list); if (s) s.scrollIntoView({ block: "nearest" }); };
+    paint();
+    $("#xs-q", box).oninput = (e) => { t.xq = e.target.value; paint(); };
+    $$("#xs-k button", box).forEach((b) => { b.onclick = () => { t.xk = b.dataset.k; $$("#xs-k button", box).forEach((o) => o.classList.toggle("on", o === b)); paint(); }; });
+    list.onclick = (e) => {
+      const r = e.target.closest(".xs-row"); if (!r) return;
+      const i = +r.dataset.i;
+      const bt = e.target.closest(".xs-act button");
+      t.xsel = i; t.xpaint();
+      if (bt) return xcopy(t, i, bt.dataset.d);
+      list.focus();
+    };
+    list.ondblclick = (e) => { const r = e.target.closest(".xs-row"); if (r && !e.target.closest(".xs-act")) xshow(t, +r.dataset.i); };
+    list.oncontextmenu = (e) => {
+      const r = e.target.closest(".xs-row"); if (!r) return;
+      e.preventDefault();
+      const i = +r.dataset.i, v = xverbs(x.changes[i]);
+      t.xsel = i; t.xpaint();
+      menu(e.clientX, e.clientY, [
+        { label: v.lr, key: "Alt+→", run: () => xcopy(t, i, "lr") },
+        { label: v.rl, key: "Alt+←", run: () => xcopy(t, i, "rl") },
+        "-",
+        { label: "Show it in the text", key: "double-click", run: () => xshow(t, i) },
+      ]);
+    };
+    if (t.xfocus) { list.focus(); t.xfocus = false; }
+  }
+  function xmove(t, d) {
+    const vis = t.xvis || [];
+    if (!vis.length) return;
+    let k = vis.indexOf(t.xsel);
+    k = k < 0 ? (d > 0 ? 0 : vis.length - 1) : Math.max(0, Math.min(vis.length - 1, k + d));
+    t.xsel = vis[k];
+    if (t.xpaint) t.xpaint();
+  }
+  async function xshow(t, i) {
+    const ch = t.xml && t.xml.changes[i]; if (!ch) return;
+    t.structure = false; t.onlyChanges = false; buildDisp(t);
+    await mount(t, t.el);
+    toLine(t, ch.kind === "added" ? "r" : "l", (ch.kind === "added" ? ch.rl : ch.ll) - 1);
+  }
+  async function xcopy(t, i, dir) {
+    const x = t.xml;
+    if (i == null || !x || !x.changes[i]) return toast("Select a change first.");
+    const ch = x.changes[i];
+    let r;
+    try {
+      r = await api("xmlcopy", { a: t.L.lines, b: t.R.lines, index: i, dir, rules: S.rules,
+        expect: { kind: ch.kind, where: ch.where, what: ch.what } }, { label: "Copying…" });
+    } catch (e) { return fail(e); }
+    if (r.error) { toast(r.error); t.xml = null; return mount(t, t.el); }
+    snapshot(t);
+    if (r.side === "l") { t.L.lines = r.lines; t.dirtyL = true; } else { t.R.lines = r.lines; t.dirtyR = true; }
+    markDirty(t);
+    t.xsel = i;                                     // the next change moves up into this place
+    t.xfocus = true;
+    toast(`${xverbs(ch)[dir].split(" (")[0]}: ${ch.where} ${ch.what || ""} - Save ${r.side === "l" ? "left" : "right"} to keep it.`);
+    rediff(t, true);
+  }
+  function toLine(t, side, line) {
+    const pl = $("#pa-l", t.el); if (!pl) return;
+    const i = t.rows.findIndex((r) => (side === "l" ? r.l : r.r) === line);
+    if (i < 0) return;
+    const k = t.disp.indexOf(i);
+    pl.scrollTop = Math.max(0, k * LH - pl.clientHeight / 3);
+    const h = t.hunks.findIndex((hh) => hh.first <= i && i <= hh.last);
+    if (h >= 0) t.curHunk = h;
+    draw(t); info(t);
   }
   function scrollToHunk(t) {
     const pl = $("#pa-l", t.el); if (!pl) return;
@@ -207,7 +372,8 @@ const FileDiff = (() => {
   function markDirty(t) { t.dirty = t.dirtyL || t.dirtyR; Twin.drawTabs(); }
   async function rediff(t, keepHunk) {
     try {
-      const d = await api("rediff", { a: t.L.lines, b: t.R.lines, rules: S.rules }, { quiet: true });
+      const d = await api("rediff", { a: t.L.lines, b: t.R.lines, rules: S.rules, name: t.left || t.right }, { quiet: true });
+      t.xml = null;                                   // the structure list is made again from the texts
       const keep = t.curHunk;
       setDiff(t, d);
       if (keepHunk) t.curHunk = Math.min(keep, t.hunks.length - 1);
@@ -222,6 +388,27 @@ const FileDiff = (() => {
     if (lo != null) return [lo, hi - lo + 1];
     for (let i = h.first - 1; i >= 0; i--) { const v = t.rows[i][s]; if (v != null) return [v + 1, 0]; }
     return [0, 0];
+  }
+  /** Copy the rows first..last (aligned rows) from one side to the other: the target's lines in those rows are
+      replaced by the source's; where the target has none, the source's lines are inserted at that place. */
+  function copyRows(t, first, last, dir) {
+    const [ss, ds] = dir === "lr" ? ["l", "r"] : ["r", "l"];
+    const [sa, sn] = hunkRange(t, { first, last }, ss), [da, dn] = hunkRange(t, { first, last }, ds);
+    const src = ss === "l" ? t.L.lines : t.R.lines, dst = ds === "l" ? t.L.lines : t.R.lines;
+    const take = src.slice(sa, sa + sn);
+    if (!sn && !dn) return toast("Nothing to copy on these lines.");
+    if (sn === dn && take.every((x, i) => x === dst[da + i])) return toast("These lines are the same on both sides.");
+    snapshot(t);
+    dst.splice(da, dn, ...take);
+    if (ds === "l") t.dirtyL = true; else t.dirtyR = true;
+    markDirty(t);
+    t.selA = t.selB = null;
+    rediff(t, true);
+  }
+  function copyAny(t, dir) {
+    if (t.structure && t.isXml) return xcopy(t, t.xsel, dir);
+    if (t.selA != null) return copyRows(t, Math.min(t.selA, t.selB), Math.max(t.selA, t.selB), dir);
+    return copyHunk(t, dir);
   }
   function copyHunk(t, dir) {
     if (!t.hunks.length) return;
@@ -285,8 +472,18 @@ const FileDiff = (() => {
       { label: "Insert a line below", disabled: idx == null && lines.length > 0, run: () => edit(() => lines.splice(idx == null ? 0 : idx + 1, 0, "")) },
       { label: "Delete this line", disabled: idx == null, run: () => edit(() => lines.splice(idx, 1)) },
       "-",
-      { label: "Copy this change to the right", disabled: ch < 0, run: () => { t.curHunk = ch; copyHunk(t, "lr"); } },
-      { label: "Copy this change to the left", disabled: ch < 0, run: () => { t.curHunk = ch; copyHunk(t, "rl"); } },
+      ...(() => {
+        const di = hit ? t.disp[hit.k] : null;
+        const many = di != null && inSel(t, di) && t.selA !== t.selB;
+        const lo = many ? Math.min(t.selA, t.selB) : di, hi = many ? Math.max(t.selA, t.selB) : di;
+        const what = many ? `the ${hi - lo + 1} selected lines` : "this line";
+        return [
+          { label: `Copy ${what} to the right`, key: many ? "Alt+→" : "", disabled: di == null, run: () => copyRows(t, lo, hi, "lr") },
+          { label: `Copy ${what} to the left`, key: many ? "Alt+←" : "", disabled: di == null, run: () => copyRows(t, lo, hi, "rl") },
+        ];
+      })(),
+      { label: "Copy this whole difference to the right", disabled: ch < 0, run: () => { t.curHunk = ch; copyHunk(t, "lr"); } },
+      { label: "Copy this whole difference to the left", disabled: ch < 0, run: () => { t.curHunk = ch; copyHunk(t, "rl"); } },
       "-",
       { label: "Copy the line text", disabled: idx == null, run: () => navigator.clipboard.writeText(lines[idx]).then(() => toast("Copied."), () => toast(lines[idx])) },
     ]);
@@ -323,8 +520,26 @@ const FileDiff = (() => {
     if (ctrl && !e.shiftKey && e.key.toLowerCase() === "z" && t.undo.length) { e.preventDefault(); return undoEdit(t); }
     if ((e.altKey && e.key === "ArrowDown") || (e.key === "F8" && !e.shiftKey)) { e.preventDefault(); return go(t, 1); }
     if ((e.altKey && e.key === "ArrowUp") || (e.key === "F8" && e.shiftKey)) { e.preventDefault(); return go(t, -1); }
-    if (e.altKey && e.key === "ArrowRight") { e.preventDefault(); return copyHunk(t, "lr"); }
-    if (e.altKey && e.key === "ArrowLeft") { e.preventDefault(); return copyHunk(t, "rl"); }
+    const copyKey = e.altKey || (ctrl && e.shiftKey);                // Alt+→ or Ctrl+Shift+→ as in the folder view
+    if (copyKey && e.key === "ArrowRight") { e.preventDefault(); return copyAny(t, "lr"); }
+    if (copyKey && e.key === "ArrowLeft") { e.preventDefault(); return copyAny(t, "rl"); }
+    if (t.structure && t.isXml) {
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); return xmove(t, e.key === "ArrowDown" ? 1 : -1); }
+      if (e.key === "Enter" && t.xsel != null) { e.preventDefault(); return xshow(t, t.xsel); }
+      return;
+    }
+    if ((e.key === "ArrowDown" || e.key === "ArrowUp") && t.selA != null) {
+      e.preventDefault();
+      const d = e.key === "ArrowDown" ? 1 : -1;
+      let k = t.disp.indexOf(t.selB) + d;
+      while (k >= 0 && k < t.disp.length && t.disp[k] < 0) k += d;
+      if (k < 0 || k >= t.disp.length) return;
+      if (e.shiftKey) t.selB = t.disp[k]; else { t.selA = t.selB = t.disp[k]; }
+      const pl = $("#pa-l", t.el);
+      if (pl && (k * LH < pl.scrollTop || (k + 1) * LH > pl.scrollTop + pl.clientHeight)) pl.scrollTop = Math.max(0, k * LH - pl.clientHeight / 2);
+      return draw(t);
+    }
+    if (e.key === "Escape" && t.selA != null) { t.selA = t.selB = null; return draw(t); }
   }
 
   Twin.on("theme", () => { const t = Twin.activeTab(); if (t && t.kind === "file") ruler(t); });

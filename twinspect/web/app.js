@@ -198,6 +198,11 @@ const Twin = (() => {
       ${ck("ignore_eol", "Line endings (CRLF / LF)")}${ck("ignore_trailing", "Spaces at line ends")}
       ${ck("ignore_space_change", "Changes in the amount of spaces")}${ck("ignore_all_space", "All spaces and tabs")}
       ${ck("ignore_case", "Upper / lower case")}${ck("ignore_blank_lines", "Blank lines")}
+      ${ck("ignore_comments", "Comments in C-style code", ".c .h .cpp .java .js …: /* */ and //")}
+      <div class="full muted" style="margin-top:6px">XML and ARXML:</div>
+      ${ck("xml_smart", "Compare XML by structure", "elements matched by SHORT-NAME, name or id; order and layout ignored")}
+      <label class="full">XML attributes to ignore <span class="muted">(one per line, e.g. UUID)</span></label>
+      <textarea class="full" data-k="xml_ignore_attrs" style="min-height:36px">${esc((R.xml_ignore_attrs || []).join("\n"))}</textarea>
       ${ck("minor_is_same", "Minor differences count as identical", "they are hidden under Differences")}
       <label class="full" style="margin-top:6px">Leave out these names <span class="muted">(one per line; * and ? allowed; a/b for a path)</span></label>
       <textarea class="full" data-k="excludes">${esc((R.excludes || []).join("\n"))}</textarea>
@@ -210,7 +215,7 @@ const Twin = (() => {
     $$("[data-k]", d).forEach((e) => {
       const k = e.dataset.k;
       if (e.type === "checkbox") R[k] = e.checked;
-      else if (k === "excludes" || k === "includes") R[k] = e.value.split(/[\n;,]/).map((x) => x.trim()).filter(Boolean);
+      else if (k === "excludes" || k === "includes" || k === "xml_ignore_attrs") R[k] = e.value.split(/[\n;,]/).map((x) => x.trim()).filter(Boolean);
       else if (k === "time_tolerance") R[k] = Math.max(0, +e.value || 0);
       else R[k] = e.value;
     });
@@ -320,6 +325,8 @@ const Twin = (() => {
       ["Double-click / Enter", "Open a file pair, or open / close a folder"], ["→ / ←", "Open / close a folder"],
       ["Ctrl+A", "Select all shown"], ["Ctrl+Shift+→ / ←", "Copy the selection to the right / left"], ["Delete", "Delete the selection (asks which side)"],
       ["Ctrl+Z", "Undo the last copy, delete or save"], ["Alt+↓ / Alt+↑ or F8 / Shift+F8", "Next / previous difference"],
+      ["Click / Shift+click a line", "Select lines in a file tab (Shift+↑/↓ extends, Esc clears)"],
+      ["Alt+→ / Alt+←", "File tab: copy the selected lines, the current difference or the selected XML change"],
       ["Ctrl+W", "Close the file tab"], ["Ctrl+F", "Find a name"], ["Esc", "Close a dialog or menu"]];
     modal("Keyboard shortcuts", `<div class="keys">${k.map(([a, b]) => `<span><kbd>${esc(a)}</kbd></span><span>${esc(b)}</span>`).join("")}</div>
       <p class="muted" style="margin-top:14px">Twinspect ${esc(S.info.version)} · settings and backups in ${esc(S.info.home)}</p>`);

@@ -20,18 +20,24 @@ installing besides Python 3.9+, and nothing leaves the machine.
 - **Ignore folder structure.** Pairs files by name wherever they sit.
 - **Rules.**
   - Content compare (byte by byte) or a quick compare by size and time.
-  - Ignore line endings, trailing spaces, space changes, all spaces, case or blank lines.
+  - Ignore line endings, trailing spaces, space changes, all spaces, case, blank lines or comments in C-style
+    code (`/* */` and `//` in .c, .h, .cpp, .java, .js …).
   - Exclude patterns (`.git`, `__pycache__`, `*.pyc` … by default) and include patterns (`*.c`, `*.h`, `*.py`).
+- **XML and ARXML by structure.** Elements are matched by SHORT-NAME, definition reference, name or id, so moved
+  containers, reordered lists and re-indented files are no change. The file view lists changed values and added or
+  removed elements by path (`/Package/Module/Container`), with a filter; a click shows the line in the text.
+  UUID attributes are ignored by default. **→ / ←** on each change copies a value, inserts or removes a whole
+  container, or sets an attribute in the other file (also Alt+→ / Alt+←).
 - **File compare.**
   - Shows lines side by side with the changed characters marked.
   - Colours C / C++, Python, JavaScript / JSON, CSS and HTML / XML.
   - Has an overview ruler of all changes, next / previous change, and an "only the changes" view.
 - **Merge and edit.**
-  - Copy one change or all changes across; edit, insert or delete lines.
+  - Copy the selected lines (click, Shift+click), one change or all changes across; edit, insert or delete lines.
   - Undo inside the tab.
   - Save keeps each file's encoding, line endings and final newline, and refuses a file that changed on disk in the
     meantime.
-- **Copy and delete with a safety net.** Copy across after one confirmation. Deleted items go to a backup.
+- **Copy and delete with a safety net.** Copy across (button, Ctrl+Shift+→ / ←, or drag onto the other side) after one confirmation. Deleted items go to a backup.
   **History ▸ Undo** (or Ctrl+Z) puts things back.
 - **Sessions.** Save the folder pairs you use often; recent pairs are one click away.
 - **Report.** One HTML page with the counts, the entries and, optionally, the changed lines. You can mail it or
@@ -53,7 +59,8 @@ Without a Chromium browser, the window opens in the default browser.
 
 ```
 python -m twinspect compare LEFT RIGHT [--filter diffs] [--method content|quick] [--flat]
-                                        [--exclude PAT ...] [--include PAT ...] [--ignore-space-change]
+                                        [--exclude PAT ...] [--include PAT ...] [--ignore-space-change] [--ignore-comments]
+                                        [--xml-as-text] [--xml-ignore-attr NAME ...]
                                         [--report out.html] [--json]
 python -m twinspect diff FILE_A FILE_B [-U 3] [--ignore-all-space] ...
 ```

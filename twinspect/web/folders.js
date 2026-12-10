@@ -210,8 +210,68 @@ const Folders = (() => {
     if (e.target.dataset.tw) { toggle(i); return; }
     if (e.button === 0 && e.detail === 2 && !e.shiftKey && !e.ctrlKey && !e.metaKey) { openRow(i); return; }   // rows are redrawn on click, so no dblclick event
     if (e.button === 2 && F.sel.has(key(F.rows[i].n))) { F.cur = i; draw(); return; }
+    const plain = e.button === 0 && !e.shiftKey && !e.ctrlKey && !e.metaKey;
+    if (plain && F.sel.has(key(F.rows[i].n)) && F.sel.size > 1) {   // keep the selection: it may be dragged
+      F.cur = i; draw(); startDrag(e, i, true); return;
+    }
     select(i, e.shiftKey, e.ctrlKey || e.metaKey);
+    if (plain) startDrag(e, i, false);
   }
+
+  // ------------------------------------------------------------- drag to the other side = copy across
+  let drag = null;
+  function midRect() { const m = F.el && $(".fhead > div:nth-child(4)", F.el); return m ? m.getBoundingClientRect() : null; }
+  function startDrag(e, i, pending) {
+    const m = midRect(); if (!m) return;
+    const s = e.clientX < m.left + m.width / 2 ? "l" : "r";
+    if (!F.rows[i].n[s]) { if (pending) select(i, false, false); return; }
+    drag = { x: e.clientX, y: e.clientY, s, i, pending, on: false, over: false };
+    document.addEventListener("mousemove", dragMove);
+    document.addEventListener("mouseup", dragEnd);
+    document.addEventListener("keydown", dragKey, true);
+  }
+  function dragMove(e) {
+    if (!drag) return;
+    if (!drag.on) {
+      if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 6) return;
+      const n = selectedItems().filter((x) => x[drag.s]).length;
+      if (!n) return dragStop();
+      drag.on = true; drag.n = n;
+      const g = document.createElement("div");
+      g.className = "drag-ghost"; document.body.appendChild(g); drag.g = g;
+      const z = document.createElement("div");
+      z.className = "drop-zone " + (drag.s === "l" ? "to-r" : "to-l"); $(".fgrid", F.el).appendChild(z); drag.z = z;
+      const m = midRect(), gr = $(".fgrid", F.el).getBoundingClientRect(), sc = $(".fscroll", F.el).getBoundingClientRect();
+      z.style.top = (sc.top - gr.top) + "px"; z.style.height = sc.height + "px";
+      if (drag.s === "l") { z.style.left = (m.right - gr.left) + "px"; z.style.right = "0"; }
+      else { z.style.left = "0"; z.style.width = (m.left - gr.left) + "px"; }
+    }
+    const m = midRect(), sc = $(".fscroll", F.el).getBoundingClientRect();
+    const inside = e.clientY >= sc.top && e.clientY <= sc.bottom && e.clientX >= sc.left && e.clientX <= sc.right;
+    drag.over = inside && (drag.s === "l" ? e.clientX > m.right : e.clientX < m.left);
+    const to = drag.s === "l" ? "right" : "left", first = F.rows[drag.i].n[drag.s].rel.split("/").pop();
+    drag.g.innerHTML = `<b>${esc(first)}</b>${drag.n > 1 ? ` <span class="muted">+ ${drag.n - 1} more</span>` : ""}<br>` +
+      (drag.over ? `<span class="go">Drop to copy to the ${to}</span>` : `<span class="muted">Drag onto the ${to} side to copy</span>`);
+    drag.g.style.left = (e.clientX + 14) + "px"; drag.g.style.top = (e.clientY + 12) + "px";
+    drag.z.classList.toggle("over", drag.over);
+    document.body.style.cursor = drag.over ? "copy" : "grabbing";
+  }
+  function dragStop() {
+    document.removeEventListener("mousemove", dragMove);
+    document.removeEventListener("mouseup", dragEnd);
+    document.removeEventListener("keydown", dragKey, true);
+    if (drag && drag.g) drag.g.remove();
+    if (drag && drag.z) drag.z.remove();
+    document.body.style.cursor = "";
+    const d = drag; drag = null;
+    return d;
+  }
+  function dragEnd() {
+    const d = dragStop(); if (!d) return;
+    if (d.on && d.over) return copySel(d.s === "l" ? "lr" : "rl");
+    if (!d.on && d.pending) select(d.i, false, false);              // a plain click on a selected row
+  }
+  function dragKey(e) { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); dragStop(); } }
   function select(i, range, add) {
     if (i < 0 || i >= F.rows.length) return;
     if (range && F.anchor >= 0) {

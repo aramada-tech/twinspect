@@ -18,7 +18,7 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import folders as F
-from . import ops, report, textdiff, textio
+from . import ops, report, textdiff, textio, xmlcompare
 from .rules import Rules, DEFAULT_EXCLUDES
 from .sessions import Sessions
 from .version import FULL, PRODUCT
@@ -100,11 +100,34 @@ class App:
             out["binary"] = {"same": same, "too_big": L.get("too_big") or R.get("too_big")}
             out["diff"] = {"rows": [], "hunks": [], "stats": {}}
             return out
-        out["diff"] = textdiff.diff(L["lines"], R["lines"], rules)
+        out["diff"] = textdiff.diff(L["lines"], R["lines"], rules, a.get("left") or a.get("right"))
         return out
 
+    def r_xmldiff(self, a):
+        rules = Rules.from_dict(a.get("rules"))
+        if a.get("a") is not None and a.get("b") is not None:          # the texts in the window, edits included
+            try:
+                return xmlcompare.compare_texts(a["a"], a["b"], rules.xml_ignore_attrs)
+            except xmlcompare.XmlError as e:
+                return {"error": str(e)}
+        lp, rp = _clean(a.get("left")), _clean(a.get("right"))
+        if not (lp and rp and os.path.isfile(lp) and os.path.isfile(rp)):
+            return {"error": "Both files must exist for a structure compare."}
+        try:
+            return xmlcompare.compare_files(lp, rp, rules.xml_ignore_attrs)
+        except (xmlcompare.XmlError, OSError) as e:
+            return {"error": str(e)}
+
+    def r_xmlcopy(self, a):
+        rules = Rules.from_dict(a.get("rules"))
+        try:
+            return xmlcompare.copy_change(a.get("a") or [], a.get("b") or [], int(a.get("index", -1)),
+                                          a.get("dir") or "", rules.xml_ignore_attrs, a.get("expect"))
+        except (xmlcompare.XmlError, xmlcompare.CopyError) as e:
+            return {"error": str(e)}
+
     def r_rediff(self, a):
-        return textdiff.diff(a.get("a") or [], a.get("b") or [], Rules.from_dict(a.get("rules")))
+        return textdiff.diff(a.get("a") or [], a.get("b") or [], Rules.from_dict(a.get("rules")), a.get("name"))
 
     def r_save(self, a):
         with self.lock:

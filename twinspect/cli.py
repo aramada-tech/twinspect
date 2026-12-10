@@ -14,7 +14,7 @@ import os
 import sys
 
 from . import folders as F
-from . import report, textdiff, textio
+from . import report, textdiff, textio, xmlcompare
 from .rules import Rules
 from .version import FULL, PRODUCT
 
@@ -25,9 +25,14 @@ def _rules(a) -> Rules:
         d["excludes"] = Rules().excludes + a.exclude
     if a.include:
         d["includes"] = a.include
-    for k in ("ignore_space_change", "ignore_all_space", "ignore_case", "ignore_blank_lines", "ignore_trailing"):
+    for k in ("ignore_space_change", "ignore_all_space", "ignore_case", "ignore_blank_lines", "ignore_trailing",
+              "ignore_comments"):
         if getattr(a, k, False):
             d[k] = True
+    if getattr(a, "xml_as_text", False):
+        d["xml_smart"] = False
+    if getattr(a, "xml_ignore_attr", None):
+        d["xml_ignore_attrs"] = a.xml_ignore_attr
     return Rules.from_dict(d)
 
 
@@ -41,6 +46,12 @@ def _rule_args(p):
     p.add_argument("--ignore-trailing", dest="ignore_trailing", action="store_true")
     p.add_argument("--ignore-case", dest="ignore_case", action="store_true")
     p.add_argument("--ignore-blank-lines", dest="ignore_blank_lines", action="store_true")
+    p.add_argument("--ignore-comments", dest="ignore_comments", action="store_true",
+                   help="leave out /* */ and // comments in C-style source files")
+    p.add_argument("--xml-as-text", dest="xml_as_text", action="store_true",
+                   help="compare XML / ARXML as plain text (default: by structure, elements matched by name)")
+    p.add_argument("--xml-ignore-attr", dest="xml_ignore_attr", action="append", default=None,
+                   help="XML attribute to leave out (repeatable; default UUID)")
 
 
 def cmd_compare(a) -> int:
@@ -68,6 +79,16 @@ def cmd_compare(a) -> int:
 
 def cmd_diff(a) -> int:
     rules = _rules(a)
+    if rules.xml_smart and xmlcompare.is_xml(a.a) and xmlcompare.is_xml(a.b):
+        try:
+            res = xmlcompare.compare_files(a.a, a.b, rules.xml_ignore_attrs)
+            sys.stdout.write(xmlcompare.as_text(res))
+            return 1 if res["changes"] else 0
+        except xmlcompare.XmlError as e:
+            print(f"Not compared as XML ({e}); comparing as text.", file=sys.stderr)
+        except OSError as e:
+            print(f"Error: {e}", file=sys.stderr)
+            return 2
     try:
         x, y = textio.read_text(a.a), textio.read_text(a.b)
     except OSError as e:
@@ -77,7 +98,7 @@ def cmd_diff(a) -> int:
         same = F.Comparer._bytes_equal(a.a, a.b)
         print("Binary files are identical." if same else "Binary files differ.")
         return 0 if same else 1
-    d = textdiff.diff(x["lines"], y["lines"], rules)
+    d = textdiff.diff(x["lines"], y["lines"], rules, a.a)
     if not d["hunks"]:
         return 0
     sys.stdout.write(textdiff.unified(x["lines"], y["lines"], a.a, a.b, a.context, rules))

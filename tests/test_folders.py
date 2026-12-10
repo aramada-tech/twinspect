@@ -130,3 +130,39 @@ class FolderTests(TmpCase):
         write(self.R, "b.bin", b"\x00\x01\x03")
         n = by_rel(F.compare(self.L, self.R))
         self.assertEqual((n["b.bin"]["status"], n["b.bin"]["note"]), ("diff", "binary"))
+
+    def test_cmp11_ignore_comments(self):
+        from twinspect import textdiff
+        write(self.L, "a.c", "/* header v1 */\nint x = 1; // one\nchar *s = \"// not a comment\";\n/* a\n   b */\nint y;\n")
+        write(self.R, "a.c", "/* header v2 */\nint x = 1;\nchar *s = \"// not a comment\";\n// added note\nint y;\n")
+        write(self.L, "b.c", "char *s = \"/* a */\";\n")
+        write(self.R, "b.c", "char *s = \"/* b */\";\n")
+        write(self.L, "c.c", "int a; /* x */\n")
+        write(self.R, "c.c", "int b; /* x */\n")
+        write(self.L, "n.txt", "a // one\n")
+        write(self.R, "n.txt", "a // two\n")
+        off = by_rel(F.compare(self.L, self.R))
+        self.assertEqual(off["a.c"]["status"], "diff")
+        n = by_rel(F.compare(self.L, self.R, {"ignore_comments": True}))
+        self.assertEqual(n["a.c"]["status"], "minor")
+        self.assertIn("comments", n["a.c"]["note"])
+        self.assertEqual(n["b.c"]["status"], "diff")          # inside a string: not a comment
+        self.assertEqual(n["c.c"]["status"], "diff")          # the code still differs
+        self.assertEqual(n["n.txt"]["status"], "diff")        # not a C-style file
+        a = open(os.path.join(self.L, "a.c"), encoding="utf-8").read().splitlines()
+        b = open(os.path.join(self.R, "a.c"), encoding="utf-8").read().splitlines()
+        d = textdiff.diff(a, b, {"ignore_comments": True}, "a.c")
+        self.assertEqual(d["hunks"], [])
+        self.assertIn("minor", {r["kind"] for r in d["rows"]})
+        self.assertTrue(textdiff.diff(a, b, {"ignore_comments": True}, "a.txt")["hunks"])
+        self.assertEqual(textdiff.diff(["x = a/*1*/b;"], ["x = a b;"], {"ignore_comments": True}, "f.c")["hunks"], [])
+
+    def test_cmp11_ignore_comments_command_line(self):
+        from twinspect import cli
+        import contextlib
+        import io
+        a = write(self.L, "m.c", "/* v1 */\nint x; // a\nint y;\n")
+        b = write(self.R, "m.c", "/* v2 */\nint x;\n// note\nint y;\n")
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(cli.main(["diff", a, b]), 1)
+            self.assertEqual(cli.main(["diff", "--ignore-comments", a, b]), 0)

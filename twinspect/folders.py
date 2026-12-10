@@ -22,7 +22,7 @@ import stat
 import time
 
 from .rules import Rules
-from . import textio
+from . import textio, xmlcompare
 
 FILTERS = {
     "all": "All",
@@ -163,12 +163,22 @@ class Comparer:
         try:
             if li["size"] == ri["size"] and self._bytes_equal(lpath, rpath):
                 return "same", ""
+            if rules.xml_smart and xmlcompare.is_xml(lpath) and xmlcompare.is_xml(rpath):
+                try:
+                    x = xmlcompare.compare_files(lpath, rpath, rules.xml_ignore_attrs)
+                except (xmlcompare.XmlError, OSError):
+                    x = None                                     # not XML after all: compare as text
+                if x is not None:
+                    n = len(x["changes"])
+                    if not n:
+                        return "minor", "same XML content (order or layout differs)"
+                    return "diff", f"{n}{'+' if x['truncated'] else ''} XML change{'s' if n != 1 else ''}"
             if not rules.text_rules_on() or max(li["size"], ri["size"]) > textio.TEXT_LIMIT:
                 return "diff", ""
             if textio.sniff_binary(lpath) or textio.sniff_binary(rpath):
                 return "diff", "binary"
             a, b = textio.read_text(lpath), textio.read_text(rpath)
-            if rules.norm_lines(a["lines"]) == rules.norm_lines(b["lines"]):
+            if rules.norm_lines(a["lines"], lpath) == rules.norm_lines(b["lines"], rpath):
                 why = []
                 if a["eol"] != b["eol"] and rules.ignore_eol:
                     why.append(f"line endings {textio.eol_name(a['eol'])} / {textio.eol_name(b['eol'])}")
@@ -176,7 +186,10 @@ class Comparer:
                     why.append(f"encoding {a['encoding']} / {b['encoding']}")
                 if a["final_newline"] != b["final_newline"]:
                     why.append("final newline")
-                if a["lines"] != b["lines"]:
+                plain = Rules.from_dict(dict(rules.to_dict(), ignore_comments=False))
+                if rules.ignore_comments and plain.norm_lines(a["lines"]) != plain.norm_lines(b["lines"]):
+                    why.append("comments")
+                elif a["lines"] != b["lines"]:
                     why.append("ignored text differences")
                 return "minor", ", ".join(why) or "ignored differences"
             return "diff", ""

@@ -7,14 +7,15 @@ that no test proves.
 
 Rows marked *browser* are proved by the browser run on the made-up demo (`demo/make_demo.py`), not by the gate.
 
-**Total: 36 requirements.**
+**Total: 45 requirements.**
 
 | Area | Count |
 |---|---|
-| Folder compare (CMP) | 10 |
-| File compare (DIF) | 6 |
+| Folder compare (CMP) | 11 |
+| File compare (DIF) | 7 |
+| XML compare (XML) | 6 |
 | File operations (OPS) | 7 |
-| Window (UI) | 7 |
+| Window (UI) | 8 |
 | Security (SEC) | 2 |
 | Command line (CLI) | 3 |
 | Report (RPT) | 1 |
@@ -34,6 +35,7 @@ Rows marked *browser* are proved by the browser run on the made-up demo (`demo/m
 | CMP-08 | v1 | A file on one side and a folder of the same name on the other SHALL be shown as two one-sided entries. | Proposed; awaiting confirmation. |
 | CMP-09 | v1 | A missing folder SHALL be refused with its path; an unreadable folder SHALL be listed as an error, never stop the compare. | Proposed; awaiting confirmation. |
 | CMP-10 | v1 | Binary files SHALL be compared byte by byte and marked binary. | Proposed; awaiting confirmation. |
+| CMP-11 | v1 | Rule "Comments in C-style code" (off by default): in C-style source files, found by extension (.c, .h, .cpp, .java, .js, ...), /\* \*/ and // comments SHALL be left out of the compare, strings and character literals kept. A file that differs only in comments SHALL be minor with the reason "comments"; in the file view, a changed comment and a line that holds only a comment SHALL be minor rows. Other files SHALL compare as before. | Proposed; awaiting confirmation. |
 
 ## File compare
 
@@ -45,6 +47,18 @@ Rows marked *browser* are proved by the browser run on the made-up demo (`demo/m
 | DIF-04 | v1 | Files of 20,000 lines SHALL compare in about a second (common head and tail first). | Proposed; awaiting confirmation. |
 | DIF-05 | v1 | Reading SHALL keep each file's encoding (UTF-8, UTF-8 with BOM, UTF-16, Windows-1252), line ending and final newline, and saving SHALL write them back unchanged. | Proposed; awaiting confirmation. |
 | DIF-06 | v1 | A unified diff SHALL be available (command line, report); hunks whose context touches are printed as one. | Proposed; awaiting confirmation. |
+| DIF-07 | v1 | *browser* A click SHALL select a line, Shift+click or Shift+↑/↓ a range, Esc clears; double-click edits. Copy to right / Copy to left (toolbar, Alt+→ / Alt+←, right-click "Copy this line / the N selected lines") SHALL copy exactly the selected lines - replacing the other side's lines in those rows, inserting where it has none; with nothing selected, the current difference. The gutter arrows copy a whole difference. Every copy is undoable and saved only by Save. | Proposed; awaiting confirmation. |
+
+## XML compare
+
+| ID | Ver | Requirement | Status |
+|---|---|---|---|
+| XML-01 | v1 | XML and ARXML files (by extension) SHALL be compared by structure (rule on by default): each element is matched to the element of the same tag and identity on the other side - a SHORT-NAME child, else a DEFINITION-REF child, else an id / name / key attribute, else a short name / id child, else its place among unnamed siblings. Moving an element, the order of siblings and indentation SHALL be no change. | Proposed; awaiting confirmation. |
+| XML-02 | v1 | Each change SHALL be listed as changed value, changed attribute, element only left or element only right, with the SHORT-NAME path above it ("/Pkg/Module/Container"), the elements below it (a value named by the last part of its definition, e.g. "ECUC-NUMERICAL-PARAM-VALUE[Limit] / VALUE") and the line on each side. Attributes in the ignore list (default UUID) SHALL be left out. Several elements with one identity (a list of references) SHALL pair equal ones first, then the rest in order. | Proposed; awaiting confirmation. |
+| XML-03 | v1 | In the folder compare, XML files that differ in bytes but not in structure SHALL be minor ("same XML content"); others different with the number of XML changes. A file that is not well-formed SHALL be compared as text. Entities SHALL never be expanded and no DTD or external file loaded. The command line `diff` SHALL list the XML changes (exit 0 / 1), `--xml-as-text` compares the lines. | Proposed; awaiting confirmation. |
+| XML-04 | v1 | *browser* The file view of two XML files SHALL open on Structure (switchable to Text): the changes grouped by path, filtered by kind and by text; a click SHALL show that line in the text compare. The rules dialog SHALL switch the structure compare and edit the ignored attributes. | Proposed; awaiting confirmation. |
+| XML-05 | v1 | One structure change SHALL be copyable either way in the text, the rest of the file untouched: a changed value or element replaces the target element (indented like the target); an element on the source side only is inserted after the nearest matched sibling, else first in its parent (an empty `<X/>` parent is opened); an element on the target side only is removed; an attribute is set, added or removed in the target's start tag. A copy whose list is out of date, or between different root elements, SHALL be refused. | Proposed; awaiting confirmation. |
+| XML-06 | v1 | *browser* In Structure, a click SHALL select a change (the first is selected at start), ↑/↓ and Prev / Next move, Enter or double-click shows it in the text. → / ← on the row, the toolbar, Alt+→ / Alt+← and right-click copy it, named by what they do ("Copy to right", "Remove from left" ...); the list refreshes with the next change in its place. Undo and Save as in the text view. | Proposed; awaiting confirmation. |
 
 ## File operations
 
@@ -69,6 +83,7 @@ Rows marked *browser* are proved by the browser run on the made-up demo (`demo/m
 | UI-05 | v1 | The page's filters SHALL be the engine's filters (CMP-06). | Proposed; awaiting confirmation. |
 | UI-06 | v1 | *browser* The folder view SHALL show both trees in one aligned grid: size, modified time, the newer time marked, status colours (different, left only, right only, minor), and a hatched cell where a side is missing. Big trees SHALL draw only the rows on screen. Double-click SHALL open a file pair; the keyboard SHALL move, open and close folders, select, copy and delete. | Proposed; awaiting confirmation. |
 | UI-07 | v1 | *browser* The file view SHALL colour C / C++, Python, JavaScript / JSON, CSS and HTML / XML, show an overview ruler of the changes, copy one change or all changes across, edit, insert and delete lines with undo, show only the changes with 3 lines around them, and save each side. Light and dark themes; Enter / Esc in every dialog. | Proposed; awaiting confirmation. |
+| UI-08 | v1 | *browser* In the folder view, dragging the selection (or the row under the mouse) from one side onto the other SHALL copy it there through the same confirmation as Copy, with the History undo. While dragging, the target side SHALL be marked and a label SHALL name the items and say where they go; a drop on the own side or Esc SHALL do nothing. | Proposed; awaiting confirmation. |
 
 ## Security
 
