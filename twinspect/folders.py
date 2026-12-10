@@ -192,8 +192,11 @@ class Comparer:
                 if a["final_newline"] != b["final_newline"]:
                     why.append("final newline")
                 plain = Rules.from_dict(dict(rules.to_dict(), ignore_comments=False))
+                no_text = Rules.from_dict(dict(rules.to_dict(), ignore_text=[]))
                 if rules.ignore_comments and plain.norm_lines(a["lines"]) != plain.norm_lines(b["lines"]):
                     why.append("comments")
+                elif rules.ignore_text and no_text.norm_lines(a["lines"], lpath) != no_text.norm_lines(b["lines"], rpath):
+                    why.append("ignored text (patterns)")
                 elif a["lines"] != b["lines"]:
                     why.append("ignored text differences")
                 return "minor", ", ".join(why) or "ignored differences"

@@ -20,6 +20,7 @@ installing besides Python 3.9+, and nothing leaves the machine.
 | **Safe** | Every copy, delete and save goes to a backup first; History ▸ Undo puts it back. |
 | **Several comparisons at once** | Sessions as tabs, each folders or files, each with its own open files. |
 | **Scriptable** | The same engine on the command line, with exit codes, HTML reports, JSON and CSV. |
+| **For AI assistants** | An MCP server with read-only tools: exact answers in a few lines instead of whole files. |
 | **Private** | Runs on your PC only (127.0.0.1); no account, no network, no telemetry. |
 
 ![A comparison in five steps](doc/images/workflow.svg)
@@ -98,7 +99,38 @@ installing besides Python 3.9+, and nothing leaves the machine.
 - Content compare (byte by byte) or a quick compare by size and time.
 - Ignore line endings, trailing spaces, space changes, all spaces, case, blank lines, or comments in C-style code
   (`/* */` and `//` in .c, .h, .cpp, .java, .js …).
+- **Ignore text matching:** regular expressions left out of every line, with ready-made patterns for dates, times,
+  "Generated on …" lines and version stamps - a regenerated file that differs only there counts as the same.
 - Exclude patterns (`.git`, `__pycache__`, `*.pyc` … by default) and include patterns (`*.c`, `*.h`, `*.py`).
+
+### Use it from an AI assistant (MCP)
+
+Twinspect is also an MCP server, so an AI assistant can compare without reading every file itself - fewer tokens,
+and exact answers it cannot make up:
+
+| Tool | Answers |
+|---|---|
+| `compare_folders` | counts, then one line per file (`≠` differs, `<` left only, `>` right only), newer side |
+| `diff_files` | a unified diff, the format of `git diff` |
+| `xml_compare` | XML / ARXML changes by path, or the side-by-side table |
+| `search_text` | the files that hold a text, lines per side, first line |
+| `open_in_window` | opens the pair in the Twinspect window for a person to review |
+
+Every tool only reads; none copies, deletes or saves. Each takes the same rules as the window (for example
+`"rules": {"ignore_preset": ["dates", "generated"], "ignore_comments": true}`) and cuts long answers with a note.
+
+Add it to any MCP host's configuration:
+
+```json
+{
+  "mcpServers": {
+    "twinspect": { "command": "python", "args": ["-m", "twinspect", "mcp"], "cwd": "C:\\tools\\twinspect" }
+  }
+}
+```
+
+Typical uses: check what an assistant changed against a copy taken before; summarise a new code drop against
+the previous one; find where a value is set in two variants.
 
 ### Report
 
@@ -132,7 +164,10 @@ python -m twinspect compare LEFT RIGHT [--filter diffs] [--method content|quick]
                                         [--report out.html] [--json]
 python -m twinspect diff FILE_A FILE_B [-U 3] [--ignore-all-space] ...
 python -m twinspect diff A.arxml B.arxml --table [--only-diffs] [--width 160] [--csv out.csv]
+python -m twinspect mcp                                    an MCP server on stdin / stdout
 ```
+
+Rules on the command line also take `--ignore-text REGEX` and `--ignore-preset dates|times|generated|stamps`.
 
 Exit codes: 0 = identical, 1 = differences, 2 = error - so a script or a CI job can stop on a difference.
 
@@ -168,7 +203,7 @@ python demo/make_demo.py        a made-up pair of projects (C, Python, HTML) to 
 ```
 
 The engine is in `twinspect/`: `folders.py`, `textdiff.py`, `xmlcompare.py`, `grep.py`, `ops.py`, `rules.py`,
-`textio.py`, `locate.py`, `report.py` and `sessions.py`. It returns plain dicts. The window (`server.py`, `web/`) and
+`textio.py`, `locate.py`, `report.py`, `sessions.py` and `mcp.py`. It returns plain dicts. The window (`server.py`, `web/`) and
 the command line (`cli.py`) are thin layers over it. Standard library only; no build step for the page.
 
 The screenshots are of the made-up demo.

@@ -16,7 +16,7 @@ import sys
 
 from . import folders as F
 from . import report, textdiff, textio, xmlcompare
-from .rules import Rules
+from .rules import TEXT_PRESETS, Rules
 from .version import FULL, PRODUCT
 
 
@@ -30,6 +30,11 @@ def _rules(a) -> Rules:
               "ignore_comments"):
         if getattr(a, k, False):
             d[k] = True
+    pats = list(getattr(a, "ignore_text", None) or [])
+    for k in getattr(a, "ignore_preset", None) or []:
+        pats.append(TEXT_PRESETS[k][0])
+    if pats:
+        d["ignore_text"] = pats
     if getattr(a, "xml_as_text", False):
         d["xml_smart"] = False
     if getattr(a, "xml_ignore_attr", None):
@@ -38,6 +43,10 @@ def _rules(a) -> Rules:
 
 
 def _rule_args(p):
+    p.add_argument("--ignore-text", dest="ignore_text", action="append", default=None, metavar="REGEX",
+                   help="leave out the text this regular expression matches, in every line (repeatable)")
+    p.add_argument("--ignore-preset", dest="ignore_preset", action="append", choices=sorted(TEXT_PRESETS),
+                   help="a ready-made --ignore-text: " + "; ".join(f"{k} = {v[1]}" for k, v in TEXT_PRESETS.items()))
     p.add_argument("--method", choices=["content", "quick"], default="content",
                    help="content = byte by byte (default); quick = size and time")
     p.add_argument("--exclude", action="append", default=[], help="name pattern to leave out (repeatable)")
@@ -131,6 +140,9 @@ def main(argv=None) -> int:
         sys.argv = ["-c"] + argv[2:]
         exec(compile(argv[1], "<dialog>", "exec"), {"__name__": "__main__"})  # noqa: S102 - our own dialog code
         return 0
+    if argv[:1] == ["mcp"]:                              # an MCP server on stdin / stdout (MCP-01)
+        from . import mcp
+        return mcp.serve()
     if argv[:1] in (["compare"], ["diff"]):
         ap = argparse.ArgumentParser(prog="twinspect " + argv[0])
         if argv[0] == "compare":

@@ -7,11 +7,11 @@ that no test proves.
 
 Rows marked *browser* are proved by the browser run on the made-up demo (`demo/make_demo.py`), not by the gate.
 
-**Total: 57 requirements.**
+**Total: 62 requirements.**
 
 | Area | Count |
 |---|---|
-| Folder compare (CMP) | 12 |
+| Folder compare (CMP) | 13 |
 | File compare (DIF) | 7 |
 | XML compare (XML) | 9 |
 | Search (SRCH) | 1 |
@@ -20,7 +20,8 @@ Rows marked *browser* are proved by the browser run on the made-up demo (`demo/m
 | Security (SEC) | 2 |
 | Command line (CLI) | 3 |
 | Report (RPT) | 1 |
-| **Total** | **57** |
+| MCP server (MCP) | 4 |
+| **Total** | **62** |
 
 ## Folder compare
 
@@ -38,6 +39,7 @@ Rows marked *browser* are proved by the browser run on the made-up demo (`demo/m
 | CMP-10 | v1 | Binary files SHALL be compared byte by byte and marked binary. | Proposed; awaiting confirmation. |
 | CMP-11 | v1 | Rule "Comments in C-style code" (off by default): in C-style source files, found by extension (.c, .h, .cpp, .java, .js, ...), /\* \*/ and // comments SHALL be left out of the compare, strings and character literals kept. A file that differs only in comments SHALL be minor with the reason "comments"; in the file view, a changed comment and a line that holds only a comment SHALL be minor rows. Other files SHALL compare as before. | Proposed; awaiting confirmation. |
 | CMP-12 | v1 | Structure `files` ("Only compare files") SHALL compare as the folder tree but leave out every folder that holds no file below it, on either side, so a folder differs only by its files; the command line takes `--files-only`. | Proposed; awaiting confirmation. |
+| CMP-13 | v1 | Rule "Ignore text matching": regular expressions (one per line) whose matches SHALL be left out of every line before text files are compared, in folders, the file view and the command line (`--ignore-text`, `--ignore-preset`); a file that differs only there SHALL be minor with the reason "ignored text (patterns)". Ready-made patterns SHALL be offered: dates (with an optional time), times, whole "generated / created ... on / by" lines, version-control stamps. A pattern that is not valid SHALL be skipped. | Proposed; awaiting confirmation. |
 
 ## File compare
 
@@ -117,6 +119,15 @@ Rows marked *browser* are proved by the browser run on the made-up demo (`demo/m
 | CLI-01 | v1 | `twinspect compare L R` SHALL print the entries under a filter (default: differences), or JSON with `--json`. Exit code: 0 identical, 1 differences, 2 error, so it can be used in scripts and CI. | Proposed; awaiting confirmation. |
 | CLI-02 | v1 | `--report out.html` SHALL write the HTML report; `twinspect diff A B` SHALL print a unified diff, with the same exit codes. | Proposed; awaiting confirmation. |
 | CLI-03 | v1 | `python -m twinspect` SHALL run with no package installed beyond Python 3.9+. | Proposed; awaiting confirmation. |
+
+## MCP server
+
+| ID | Ver | Requirement | Status |
+|---|---|---|---|
+| MCP-01 | v1 | `python -m twinspect mcp` SHALL be an MCP server on stdin / stdout (JSON-RPC 2.0, one message per line), standard library only: initialize (the client's protocol version when known, else the newest), tools/list, tools/call, ping; no reply to notifications; parse errors and unknown methods answered as JSON-RPC errors; nothing but protocol messages on stdout. | Proposed; awaiting confirmation. |
+| MCP-02 | v1 | Tools SHALL answer briefly: compare_folders (counts, then one line per file under a filter with a mark and the newer side), diff_files (a unified diff, as git), xml_compare (changes with their path, or the side-by-side table of XML-07, only differences by default), search_text (files that hold a text, lines per side, first line). Every tool SHALL take the comparison rules (CMP-13 presets included) and a limit; longer answers SHALL be cut with a note of how many more. | Proposed; awaiting confirmation. |
+| MCP-03 | v1 | No MCP tool SHALL copy, delete or save: the compared folders SHALL be unchanged after any call. A wrong path, filter, preset or pattern SHALL be an error answer (isError), never a stopped server; an unknown tool SHALL be a JSON-RPC error. | Proposed; awaiting confirmation. |
+| MCP-04 | v1 | open_in_window SHALL start the Twinspect window on two folders or two files for a person to review, and refuse a folder against a file. | Proposed; awaiting confirmation. |
 
 ## Report
 

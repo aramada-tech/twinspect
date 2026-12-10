@@ -1,5 +1,15 @@
 # Developer changelog (why)
 
+## 0.1.0.006 - 2026-12-10
+
+- Asked: make it an MCP server, after asking whether there is a standard. Text answers use the unified diff of
+  git; folders, the XML table and text search have no standard, so they are short lines with marks and a limit.
+  twinspect/mcp.py speaks JSON-RPC over stdio itself (no SDK), so "install only Python" holds; checked with the
+  official MCP Python SDK client (initialize, list, call). Read only by design: no copy / save tool (MCP-01..04).
+- Ignore text matching (CMP-13), the first of the enhancements for big code drops: regenerated files that differ
+  only in stamps become minor. Patterns are split by line only (they hold commas); bad ones are skipped.
+- 0.1.0.005: history rewritten without assistant attribution lines; the notes file is ignored locally.
+
 ## 0.1.0.004 - 2026-12-10
 
 - Asked to see all the containers of two XML files as text, left and right, like a table / CSV, with only

@@ -282,6 +282,9 @@ const Twin = (() => {
       ${ck("ignore_space_change", "Changes in the amount of spaces")}${ck("ignore_all_space", "All spaces and tabs")}
       ${ck("ignore_case", "Upper / lower case")}${ck("ignore_blank_lines", "Blank lines")}
       ${ck("ignore_comments", "Comments in C-style code", ".c .h .cpp .java .js …: /* */ and //")}
+      <label class="full">Ignore text matching <span class="muted">(regular expressions, one per line - dates, "generated on" headers, version stamps)</span></label>
+      <textarea class="full" data-k="ignore_text" id="r-itext" style="min-height:40px;font-family:var(--code)">${esc((R.ignore_text || []).join("\n"))}</textarea>
+      <div class="full rx-presets">Add: ${Object.entries((S.info && S.info.text_presets) || {}).map(([k, v]) => `<button type="button" class="ghost" data-rx="${esc(v[0])}" title="${esc(v[0])}">${esc(v[1])}</button>`).join(" ")}</div>
       <div class="full muted" style="margin-top:6px">XML and ARXML:</div>
       ${ck("xml_smart", "Compare XML by structure", "elements matched by SHORT-NAME, name or id; order and layout ignored")}
       <label class="full">XML attributes to ignore <span class="muted">(one per line, e.g. UUID)</span></label>
@@ -299,12 +302,16 @@ const Twin = (() => {
       const k = e.dataset.k;
       if (e.type === "checkbox") R[k] = e.checked;
       else if (k === "excludes" || k === "includes" || k === "xml_ignore_attrs") R[k] = e.value.split(/[\n;,]/).map((x) => x.trim()).filter(Boolean);
+      else if (k === "ignore_text") R[k] = e.value.split("\n").filter((x) => x.trim());
       else if (k === "time_tolerance") R[k] = Math.max(0, +e.value || 0);
       else R[k] = e.value;
     });
     return R;
   }
   async function rulesDialog() {
+    setTimeout(() => $$(".rx-presets button[data-rx]").forEach((b) => { b.onclick = () => {
+      const ta = $("#r-itext"); const have = ta.value.split("\n").filter((x) => x.trim());
+      if (!have.includes(b.dataset.rx)) ta.value = have.concat(b.dataset.rx).join("\n"); }; }), 0);
     const v = await modal("Comparison rules", rulesForm(S.rules), [
       { label: "Defaults", value: "defaults", nokey: true }, { label: "Cancel", value: null }, { label: "Apply", value: "apply", cls: "primary" }],
       { wide: true, collect: (d, v) => v === "apply" ? readRules(d) : v });

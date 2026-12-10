@@ -12,6 +12,8 @@ Text rules (content method, text files only)
   ignore_blank_lines
   ignore_comments      /* */ and // comments in C-style source files (.c .h .cpp .java .js ...); a line that
                        holds only a comment counts as blank
+  ignore_text          regular expressions; the text they match is left out of every line (dates and times,
+                       "generated on" headers, version stamps). A pattern that is not valid is skipped.
 xml_smart          XML / ARXML files compare by structure: elements matched by SHORT-NAME, name or id, order
                    and layout ignored (default on; see xmlcompare.py)
 xml_ignore_attrs   attributes left out of the XML compare (default UUID)
@@ -35,6 +37,28 @@ _ALLWS = re.compile(r"[ \t]")
 C_STYLE = {".c", ".h", ".cc", ".cpp", ".cxx", ".c++", ".hh", ".hpp", ".hxx", ".h++", ".inl", ".ipp", ".tpp",
            ".java", ".js", ".mjs", ".cjs", ".jsx", ".ts", ".tsx", ".cs", ".go", ".rs", ".swift", ".kt", ".kts",
            ".scala", ".dart", ".m", ".mm", ".php", ".groovy", ".gradle", ".proto", ".jsonc"}
+
+
+# Ready-made patterns for ignore_text (shown in the rules dialog, --ignore-preset on the command line).
+TEXT_PRESETS = {
+    "dates": (r"\d{4}[-/.]\d{1,2}[-/.]\d{1,2}([ T]\d{1,2}:\d{2}(:\d{2}(\.\d+)?)?)?|\b\d{1,2}[-/.]\d{1,2}[-/.]\d{4}\b",
+              "Dates (2026-12-10, 10.12.2026) with an optional time"),
+    "times": (r"\b\d{1,2}:\d{2}(:\d{2})?\b", "Times (13:45, 13:45:02)"),
+    "generated": (r"(?i)^.*\b(generated|created|exported|written)\b.*\b(on|at|by|with)\b.*$",
+                  "Whole lines like \"Generated on ...\", \"Created by ...\""),
+    "stamps": (r"\$(Id|Revision|Rev|Date|Author|Header|Source)\b[^$]*\$", "Version-control stamps ($Id ...$, $Date ...$)"),
+}
+
+
+def compile_patterns(patterns) -> tuple[list, list]:
+    """The patterns that compile, and the ones that do not (pattern, reason)."""
+    good, bad = [], []
+    for p in patterns or []:
+        try:
+            good.append(re.compile(p))
+        except re.error as e:
+            bad.append((p, str(e)))
+    return good, bad
 
 
 def has_c_comments(name) -> bool:
@@ -103,6 +127,7 @@ class Rules:
     ignore_case: bool = False
     ignore_blank_lines: bool = False
     ignore_comments: bool = False
+    ignore_text: list = field(default_factory=list)
     xml_smart: bool = True
     xml_ignore_attrs: list = field(default_factory=lambda: ["UUID"])
     minor_is_same: bool = True
@@ -116,6 +141,10 @@ class Rules:
         r = cls()
         for k, v in (d or {}).items():
             if not hasattr(r, k):
+                continue
+            if k == "ignore_text":                       # patterns hold commas: one per line only
+                v = [x for x in (v.split("\n") if isinstance(v, str) else [str(x) for x in (v or [])]) if x.strip()]
+                setattr(r, k, v)
                 continue
             if k in ("excludes", "includes", "xml_ignore_attrs"):
                 if isinstance(v, str):
@@ -139,11 +168,20 @@ class Rules:
     # -------------------------------------------------------------------------------------- text rules
     def text_rules_on(self) -> bool:
         return any((self.ignore_eol, self.ignore_trailing, self.ignore_space_change, self.ignore_all_space,
-                    self.ignore_case, self.ignore_blank_lines, self.ignore_comments))
+                    self.ignore_case, self.ignore_blank_lines, self.ignore_comments, bool(self._text_rx())))
+
+    def _text_rx(self) -> list:
+        key = tuple(self.ignore_text or ())
+        if getattr(self, "_rx_key", None) != key:
+            object.__setattr__(self, "_rx", compile_patterns(key)[0])
+            object.__setattr__(self, "_rx_key", key)
+        return self._rx
 
     def norm(self, line: str) -> str:
         """A line as the text rules see it (the line has no line ending)."""
         s = line
+        for rx in self._text_rx():
+            s = rx.sub("", s)
         if self.ignore_all_space:
             s = _ALLWS.sub("", s)
         else:

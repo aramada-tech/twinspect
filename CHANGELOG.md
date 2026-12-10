@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.0.006 - 2026-12-10
+
+- MCP server: `python -m twinspect mcp` - an AI assistant compares folders, files, XML and searches text without
+  reading every file. Five read-only tools; standard library only.
+- Rule "Ignore text matching": regular expressions left out of every line, with ready-made patterns for dates,
+  times, "generated on" lines and version stamps (`--ignore-text`, `--ignore-preset`).
+
 ## 0.1.0.004 - 2026-12-10
 
 - XML / ARXML side by side: every element on its own row, left and right of one container on the same row, folding,

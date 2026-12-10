@@ -183,3 +183,24 @@ class FolderTests(TmpCase):
         with contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(cli.main(["diff", a, b]), 1)
             self.assertEqual(cli.main(["diff", "--ignore-comments", a, b]), 0)
+
+
+class IgnoreTextTests(TmpCase):
+    def test_cmp13_ignore_text_patterns_make_generated_stamps_minor(self):
+        from twinspect import cli, textdiff
+        from twinspect.rules import TEXT_PRESETS
+        write(self.tmp + "/L", "gen.c", "/* Generated on 2026-12-01 10:00 */\n#define BUILT \"2026-12-01\"\nint a;\n")
+        write(self.tmp + "/R", "gen.c", "/* Generated on 2026-12-09 17:42 */\n#define BUILT \"2026-12-09\"\nint a;\n")
+        r = F.compare(self.tmp + "/L", self.tmp + "/R", {"ignore_text": [TEXT_PRESETS["dates"][0]]})
+        n = r["root"]["children"][0]
+        self.assertEqual((n["status"], n["note"]), ("minor", "ignored text (patterns)"))
+        self.assertEqual(F.compare(self.tmp + "/L", self.tmp + "/R")["root"]["children"][0]["status"], "diff")
+        self.assertEqual(Rules.from_dict({"ignore_text": "a,b\n\nc{1,2}"}).ignore_text, ["a,b", "c{1,2}"])
+        self.assertEqual(textdiff.diff(["x 12:30:01 y"], ["x 09:01 y"], {"ignore_text": [TEXT_PRESETS["times"][0]]})["hunks"], [])
+        self.assertEqual(textdiff.diff(["a"], ["b"], {"ignore_text": ["("]})["hunks"] != [], True)    # bad pattern skipped
+        self.assertEqual(textdiff.diff(["$Id: a.c 12 $"], ["$Id: a.c 13 $"], {"ignore_text": [TEXT_PRESETS["stamps"][0]]})["hunks"], [])
+        import contextlib, io
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(cli.main(["diff", self.tmp + "/L/gen.c", self.tmp + "/R/gen.c"]), 1)
+            self.assertEqual(cli.main(["diff", "--ignore-preset", "dates", self.tmp + "/L/gen.c", self.tmp + "/R/gen.c"]), 0)
+            self.assertEqual(cli.main(["diff", "--ignore-text", r"\d{4}-\d\d-\d\d( \d\d:\d\d)?", self.tmp + "/L/gen.c", self.tmp + "/R/gen.c"]), 0)
