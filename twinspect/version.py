@@ -1,5 +1,5 @@
 """Twinspect version. VERSION moves only on a release; BUILD (3 digits) moves on every commit."""
 VERSION = "0.1.0"
-BUILD = "004"
+BUILD = "005"
 FULL = f"{VERSION}.{BUILD}"
 PRODUCT = "Twinspect"

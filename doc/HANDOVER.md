@@ -22,4 +22,4 @@ A folder and file compare tool: Python standard library server (`twinspect/serve
 - Requirement rows stay "Proposed; awaiting confirmation" until the maintainer confirms.
 - Definition of Done: requirement row + test, CHANGELOG (short) + doc/DEV_CHANGELOG.md (why), this file's Last
   updated, gate green.
-- Public repo: no private material. Demos and screenshots use `demo/make_demo.py` (made up). CLAUDE.md is local only.
+- Public repo: no private material. Demos and screenshots use `demo/make_demo.py` (made up).
