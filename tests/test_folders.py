@@ -1,0 +1,132 @@
+"""CMP: folder compare, statuses, newer side, filters, rules, folder structure."""
+import os
+
+from helpers import TmpCase, write
+from twinspect import folders as F
+from twinspect.rules import Rules
+
+DAY = 86400
+
+
+def by_rel(res):
+    return {(n["l"] or n["r"])["rel"]: n for n in F.walk(res["root"]) if n.get("id")}
+
+
+class FolderTests(TmpCase):
+
+    def demo(self):
+        write(self.L, "same.txt", "a\n", age=DAY)
+        write(self.R, "same.txt", "a\n", age=DAY)
+        write(self.L, "src/changed.c", "int a;\n", age=3 * DAY)
+        write(self.R, "src/changed.c", "int b;\n", age=DAY)
+        write(self.L, "src/left.c", "x\n")
+        write(self.R, "src/right.c", "y\n")
+        write(self.L, "only_left_dir/a.txt", "a\n")
+        write(self.L, "eol.h", "a\nb\n")
+        write(self.R, "eol.h", "a\nb\n", eol="\r\n")
+        write(self.L, ".git/config", "x")
+        write(self.R, "__pycache__/m.pyc", b"\x00\x01")
+
+    def test_cmp01_statuses(self):
+        self.demo()
+        res = F.compare(self.L, self.R)
+        n = by_rel(res)
+        self.assertEqual(n["same.txt"]["status"], "same")
+        self.assertEqual(n["src/changed.c"]["status"], "diff")
+        self.assertEqual(n["src/left.c"]["status"], "left_only")
+        self.assertEqual(n["src/right.c"]["status"], "right_only")
+        self.assertEqual(n["only_left_dir"]["status"], "left_only")
+        self.assertEqual(n["only_left_dir/a.txt"]["status"], "left_only")
+        self.assertEqual(n["src"]["status"], "diff")                      # a folder sums its children
+        c = res["counts"]
+        self.assertEqual((c["diff"], c["left_only"], c["right_only"], c["minor"]), (1, 2, 1, 1))
+
+    def test_cmp02_newer_side(self):
+        self.demo()
+        n = by_rel(F.compare(self.L, self.R))
+        self.assertEqual(n["src/changed.c"]["newer"], "right")
+        self.assertIsNone(n["same.txt"]["newer"])                         # identical files have no newer side
+
+    def test_cmp03_excludes(self):
+        self.demo()
+        n = by_rel(F.compare(self.L, self.R))
+        self.assertNotIn(".git", n)
+        self.assertNotIn("__pycache__", n)
+        n = by_rel(F.compare(self.L, self.R, {"excludes": ["*.c"]}))
+        self.assertNotIn("src/changed.c", n)
+        n = by_rel(F.compare(self.L, self.R, {"includes": ["*.h"]}))
+        self.assertEqual(sorted(k for k, v in n.items() if v["kind"] == "file"), ["eol.h"])
+
+    def test_cmp04_minor_text_rules(self):
+        self.demo()
+        n = by_rel(F.compare(self.L, self.R))
+        self.assertEqual(n["eol.h"]["status"], "minor")
+        self.assertIn("line endings", n["eol.h"]["note"])
+        n = by_rel(F.compare(self.L, self.R, {"ignore_eol": False}))
+        self.assertEqual(n["eol.h"]["status"], "diff")
+        write(self.L, "ws.py", "a = 1\n")
+        write(self.R, "ws.py", "a  =  1   \n")
+        self.assertEqual(by_rel(F.compare(self.L, self.R))["ws.py"]["status"], "diff")
+        self.assertEqual(by_rel(F.compare(self.L, self.R, {"ignore_space_change": True}))["ws.py"]["status"], "minor")
+
+    def test_cmp05_quick_method(self):
+        write(self.L, "a.txt", "aaaa", age=DAY)
+        write(self.R, "a.txt", "bbbb", age=DAY)                              # same size, same time
+        os.utime(os.path.join(self.R, "a.txt"), (os.path.getmtime(os.path.join(self.L, "a.txt")),) * 2)
+        self.assertEqual(by_rel(F.compare(self.L, self.R, {"method": "quick"}))["a.txt"]["status"], "same")
+        self.assertEqual(by_rel(F.compare(self.L, self.R, {"method": "content"}))["a.txt"]["status"], "diff")
+
+    def test_cmp06_filters(self):
+        self.demo()
+        res = F.compare(self.L, self.R)
+        rules = Rules()
+        names = lambda flt: sorted(n["l"]["rel"] if n["l"] else n["r"]["rel"] for n in F.flat_list(res["root"], flt, rules))
+        self.assertEqual(names("diffs"), ["only_left_dir/a.txt", "src/changed.c", "src/left.c", "src/right.c"])
+        self.assertEqual(names("diffs_no_orphans"), ["src/changed.c"])
+        self.assertEqual(names("same"), ["eol.h", "same.txt"])
+        self.assertEqual(names("orphans"), ["only_left_dir/a.txt", "src/left.c", "src/right.c"])
+        self.assertEqual(names("right_newer"), ["src/changed.c"])
+        self.assertEqual(names("left_newer"), [])
+        self.assertEqual(names("left_newer_left_only"), ["only_left_dir/a.txt", "src/left.c"])
+        self.assertEqual(names("right_newer_right_only"), ["src/changed.c", "src/right.c"])
+        self.assertEqual(names("left_only"), ["only_left_dir/a.txt", "src/left.c"])
+        self.assertEqual(names("right_only"), ["src/right.c"])
+        self.assertEqual(len(names("all")), 6)
+        self.assertEqual(set(F.FILTERS), {"all", "diffs", "diffs_no_orphans", "same", "orphans", "left_newer", "right_newer",
+                                          "left_newer_left_only", "right_newer_right_only", "left_only", "right_only"})
+        with self.assertRaises(ValueError):
+            F.file_matches({"status": "same"}, "nope", rules)
+
+    def test_cmp06_filter_tree_keeps_parents(self):
+        self.demo()
+        res = F.compare(self.L, self.R)
+        t = F.filter_tree(res["root"], "right_only", Rules())
+        self.assertEqual([c["name"] for c in t["children"]], ["src"])
+        self.assertEqual([c["name"] for c in t["children"][0]["children"]], ["right.c"])
+
+    def test_cmp07_ignore_folder_structure(self):
+        write(self.L, "a/x.c", "1\n")
+        write(self.R, "b/c/x.c", "1\n")
+        write(self.L, "y.c", "1\n")
+        res = F.compare(self.L, self.R, structure="flat")
+        files = [n for n in F.walk(res["root"]) if n["kind"] == "file"]
+        x = next(n for n in files if n["name"] == "x.c")
+        self.assertEqual((x["status"], x["l"]["rel"], x["r"]["rel"]), ("same", "a/x.c", "b/c/x.c"))
+        self.assertEqual(next(n for n in files if n["name"] == "y.c")["status"], "left_only")
+
+    def test_cmp08_file_vs_folder_same_name(self):
+        write(self.L, "thing", "file\n")
+        write(self.R, "thing/inside.txt", "x\n")
+        n = [x for x in F.walk(F.compare(self.L, self.R)["root"]) if x.get("id")]
+        kinds = sorted((x["kind"], x["status"]) for x in n if x["name"] == "thing")
+        self.assertEqual(kinds, [("dir", "right_only"), ("file", "left_only")])
+
+    def test_cmp09_missing_folder(self):
+        with self.assertRaises(FileNotFoundError):
+            F.compare(self.L, os.path.join(self.tmp, "nope"))
+
+    def test_cmp10_binary(self):
+        write(self.L, "b.bin", b"\x00\x01\x02")
+        write(self.R, "b.bin", b"\x00\x01\x03")
+        n = by_rel(F.compare(self.L, self.R))
+        self.assertEqual((n["b.bin"]["status"], n["b.bin"]["note"]), ("diff", "binary"))

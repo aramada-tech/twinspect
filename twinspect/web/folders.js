@@ -1,0 +1,393 @@
+/* Twinspect - the Folders tab: start page, the two folder trees side by side, filters, copy / delete, report. */
+"use strict";
+const Folders = (() => {
+  const { $, $$, esc, api, toast, fail, status, modal, menu, store, S, P } = Twin;
+  const RH = 24;
+  const QUICK = [["all", "All"], ["diffs", "Differences"], ["same", "Identical"], ["orphans", "One side only"]];
+  const MID = { same: "=", minor: "≈", diff: "≠", left_only: "◀", right_only: "▶", error: "!" };
+  const TIP = { same: "Identical", minor: "Differs only in ignored text (see Rules)", diff: "Different", left_only: "Only on the left",
+    right_only: "Only on the right", error: "Could not be read" };
+  const ICON_DIR = '<svg width="15" height="13" viewBox="0 0 16 13"><path d="M1 2.2C1 1.5 1.5 1 2.2 1h3.6l1.6 1.6h6.4c.7 0 1.2.5 1.2 1.2v7.4c0 .7-.5 1.2-1.2 1.2H2.2C1.5 12.4 1 11.9 1 11.2z" fill="currentColor" opacity=".55"/></svg>';
+  const ICON_FILE = '<svg width="12" height="14" viewBox="0 0 12 14"><path d="M1.5.5h6l3 3v9.5c0 .3-.2.5-.5.5h-8.5c-.3 0-.5-.2-.5-.5V1c0-.3.2-.5.5-.5z" fill="none" stroke="currentColor" opacity=".6"/></svg>';
+
+  const F = { res: null, pair: "", open: new Set(), sel: new Set(), cur: -1, anchor: -1, rows: [], vis: new Map(), el: null, scroll: 0 };
+  const key = (n) => (n.l ? n.l.rel : "") + "|" + (n.r ? n.r.rel : "");
+
+  // ------------------------------------------------------------------------------------- filtering
+  function fileMatch(n, flt) {
+    const st = n.status, nw = n.newer, R = S.rules;
+    const differs = st === "diff" || st === "error" || (st === "minor" && !R.minor_is_same);
+    switch (flt) {
+      case "diffs": return differs || st === "left_only" || st === "right_only";
+      case "diffs_no_orphans": return differs;
+      case "same": return st === "same" || (st === "minor" && R.minor_is_same);
+      case "orphans": return st === "left_only" || st === "right_only";
+      case "left_newer": return differs && nw === "left";
+      case "right_newer": return differs && nw === "right";
+      case "left_newer_left_only": return (differs && nw === "left") || st === "left_only";
+      case "right_newer_right_only": return (differs && nw === "right") || st === "right_only";
+      case "left_only": return st === "left_only";
+      case "right_only": return st === "right_only";
+      default: return true;
+    }
+  }
+  function computeVis() {
+    F.vis = new Map();
+    const q = S.search.toLowerCase();
+    const walk = (n) => {
+      let v;
+      if (n.kind === "file") v = fileMatch(n, S.filter) && (!q || n.name.toLowerCase().includes(q));
+      else {
+        v = false;
+        for (const c of n.children || []) if (walk(c)) v = true;
+        if (!v && !(n.children || []).length && (n.status === "left_only" || n.status === "right_only"))
+          v = fileMatch(n, S.filter) && (!q || n.name.toLowerCase().includes(q));
+      }
+      F.vis.set(n.id, v); return v;
+    };
+    if (F.res) walk(F.res.root);
+  }
+  function flatten() {
+    const out = [];
+    const walk = (n, depth) => {
+      for (const c of n.children || []) {
+        if (!F.vis.get(c.id)) continue;
+        out.push({ n: c, d: depth });
+        if (c.kind === "dir" && (F.open.has(key(c)) || S.search)) walk(c, depth + 1);
+      }
+    };
+    if (F.res) walk(F.res.root, 0);
+    F.rows = out;
+  }
+
+  // ------------------------------------------------------------------------------------------ views
+  function mount(tab, el) {
+    F.el = el;
+    if (!F.res) return startPage(el);
+    el.innerHTML = `<div class="toolbar">
+      <div class="seg" id="fl-quick">${QUICK.map(([k, l]) => `<button data-f="${k}" class="${S.filter === k ? "on" : ""}">${l}</button>`).join("")}</div>
+      <button id="fl-more" title="More filters">${QUICK.some(([k]) => k === S.filter) ? "More" : esc(S.info.filters[S.filter])} ▾</button>
+      <div class="sep"></div>
+      <select id="fl-struct" title="How files are paired">
+        <option value="tree" ${S.structure === "tree" ? "selected" : ""}>Folders and files</option>
+        <option value="flat" ${S.structure === "flat" ? "selected" : ""}>Ignore folder structure</option></select>
+      <button id="fl-rules" title="How files are compared; names to leave out">Rules…</button>
+      <div class="sep"></div>
+      <button id="fl-exp" class="icon" title="Expand all">⊞</button><button id="fl-col" class="icon" title="Collapse all">⊟</button>
+      <div class="sep"></div>
+      <button id="fl-cr" title="Copy the selection to the right (Ctrl+Shift+→)">Copy →</button>
+      <button id="fl-cl" title="Copy the selection to the left (Ctrl+Shift+←)">← Copy</button>
+      <button id="fl-del" title="Delete the selection (Delete)">Delete…</button>
+      <div class="sep"></div>
+      <button id="fl-rep" title="Save an HTML report of this comparison">Report…</button>
+      <button id="fl-ref" class="icon" title="Compare again (F5)">⟳</button>
+      <div class="grow"></div>
+      <input id="fl-find" class="search" placeholder="Find a name (Ctrl+F)" value="${esc(S.search)}">
+    </div>
+    <div class="fgrid">
+      <div class="fhead"><div class="l">${esc(short(F.res.left))}</div><div class="num">Size</div><div>Modified</div><div></div>
+        <div class="r">${esc(short(F.res.right))}</div><div class="num">Size</div><div>Modified</div></div>
+      <div class="fscroll" tabindex="0"><div class="fspacer"></div></div>
+    </div>`;
+    $$("#fl-quick button", el).forEach((b) => b.addEventListener("click", () => setFilter(b.dataset.f)));
+    $("#fl-more", el).addEventListener("click", (e) => {
+      const r = e.currentTarget.getBoundingClientRect();
+      menu(r.left, r.bottom + 4, Object.entries(S.info.filters).map(([k, l]) => ({ label: (k === S.filter ? "✓ " : "   ") + l, run: () => setFilter(k) })));
+    });
+    $("#fl-struct", el).addEventListener("change", (e) => { S.structure = e.target.value; store.set("structure", S.structure); refresh(); });
+    $("#fl-rules", el).addEventListener("click", async () => { if (await Twin.rulesDialog()) refresh(); });
+    $("#fl-exp", el).addEventListener("click", () => { expandAll(true); });
+    $("#fl-col", el).addEventListener("click", () => { expandAll(false); });
+    $("#fl-cr", el).addEventListener("click", () => copySel("lr"));
+    $("#fl-cl", el).addEventListener("click", () => copySel("rl"));
+    $("#fl-del", el).addEventListener("click", deleteSel);
+    $("#fl-rep", el).addEventListener("click", reportDialog);
+    $("#fl-ref", el).addEventListener("click", () => refresh());
+    const find = $("#fl-find", el);
+    let ft = 0;
+    find.addEventListener("input", () => { clearTimeout(ft); ft = setTimeout(() => { S.search = find.value.trim(); rebuild(); }, 150); });
+    find.addEventListener("keydown", (e) => { if (e.key === "Escape") { find.value = ""; S.search = ""; rebuild(); $(".fscroll", el).focus(); } if (e.key === "Enter" || e.key === "ArrowDown") { e.preventDefault(); if (F.cur < 0 && F.rows.length) F.cur = 0; $(".fscroll", el).focus(); draw(); } });
+    const sc = $(".fscroll", el);
+    sc.addEventListener("scroll", () => { F.scroll = sc.scrollTop; draw(); });
+    sc.addEventListener("mousedown", onMouse);
+    sc.addEventListener("contextmenu", onCtx);
+    new ResizeObserver(() => draw()).observe(sc);
+    rebuild(true);
+    sc.scrollTop = F.scroll;
+    sc.focus();
+  }
+  function unmount() { const sc = F.el && $(".fscroll", F.el); if (sc) F.scroll = sc.scrollTop; }
+  const short = (p) => String(p || "");
+
+  async function startPage(el) {
+    let d = { saved: [], recent: [] };
+    try { d = await api("sessions", {}, { quiet: true }); } catch (e) { /* first start */ }
+    const card = (s, title) => `<div class="card" data-l="${esc(s.left)}" data-r="${esc(s.right)}" data-name="${esc(s.name || "")}">
+      <b>${esc(title)}</b><div class="p l">${esc(s.left)}</div><div class="p r">${esc(s.right)}</div></div>`;
+    el.innerHTML = `<div class="start"><div class="inner">
+      <h2>Compare two folders</h2>
+      <p class="lead">Choose a left and a right folder (or two files) above and press <b>Compare</b>. Differences, files on one side only and the newer side are marked; copy across in either direction, every change can be undone.</p>
+      ${d.saved.length ? `<h3>Saved sessions</h3><div class="cards">${d.saved.map((s) => card(s, s.name)).join("")}</div>` : ""}
+      ${d.recent.length ? `<h3>Recent</h3><div class="cards">${d.recent.slice(0, 9).map((s) => card(s, (s.left.split(/[\\/]/).filter(Boolean).pop() || s.left) + "  ↔  " + (s.right.split(/[\\/]/).filter(Boolean).pop() || s.right))).join("")}</div>` : ""}
+      <h3>Good to know</h3>
+      <div class="tips"><div>Double-click a file to see its lines side by side.</div><div>Rules… leaves out .git, __pycache__ and the like.</div>
+        <div>Line-ending-only changes show as minor (≈).</div><div>History lists every copy, delete and save - with Undo.</div>
+        <div>Sessions ▾ keeps folder pairs you use often.</div><div>F1 lists the keyboard shortcuts.</div></div>
+    </div></div>`;
+    $$(".card", el).forEach((c) => c.addEventListener("click", () => {
+      const s = d.saved.find((x) => x.name && x.name === c.dataset.name);
+      if (s) { if (s.view) { S.filter = s.view.filter || S.filter; S.structure = s.view.structure || S.structure; } if (s.rules && Object.keys(s.rules).length) S.rules = Object.assign({}, S.info.rules, s.rules); }
+      P.set(c.dataset.l, c.dataset.r); Twin.compare();
+    }));
+  }
+
+  function rebuild(keepCur) {
+    const curKey = keepCur && F.rows[F.cur] ? key(F.rows[F.cur].n) : null;
+    computeVis(); flatten();
+    if (curKey) F.cur = F.rows.findIndex((r) => key(r.n) === curKey);
+    if (F.cur >= F.rows.length) F.cur = F.rows.length - 1;
+    const sp = F.el && $(".fspacer", F.el);
+    if (sp) sp.style.height = Math.max(F.rows.length * RH, 1) + "px";
+    draw(); summary();
+  }
+  function draw() {
+    const sc = F.el && $(".fscroll", F.el);
+    if (!sc) return;
+    const sp = $(".fspacer", sc);
+    if (!F.rows.length) {
+      sp.innerHTML = `<div class="empty-note">${F.res.root.children.length ? "Nothing to show under “" + esc(S.info.filters[S.filter]) + "”" + (S.search ? " for “" + esc(S.search) + "”" : "") + "." : "Both folders are empty (or everything is left out by the rules)."}</div>`;
+      return;
+    }
+    const a = Math.max(0, Math.floor(sc.scrollTop / RH) - 10), b = Math.min(F.rows.length, Math.ceil((sc.scrollTop + sc.clientHeight) / RH) + 10);
+    let h = "";
+    for (let i = a; i < b; i++) h += rowHtml(i);
+    sp.innerHTML = h;
+  }
+  const fmtSize = (n) => n == null ? "" : n < 1024 ? n + " B" : n < 1048576 ? (n / 1024).toFixed(1) + " KB" : n < 1073741824 ? (n / 1048576).toFixed(1) + " MB" : (n / 1073741824).toFixed(2) + " GB";
+  const pad = (x) => String(x).padStart(2, "0");
+  const fmtTime = (t) => { if (!t) return ""; const d = new Date(t * 1000); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+  function side(n, s, d) {
+    const x = n[s];
+    if (!x) return `<div class="absent"></div><div class="absent"></div><div class="absent"></div>`;
+    const dir = n.kind === "dir";
+    const tw = dir ? `<span class="tw" data-tw="1">${F.open.has(key(n)) || S.search ? "▾" : "▸"}</span>` : '<span class="tw"></span>';
+    const name = S.structure === "flat" ? x.rel : n.name;
+    const newer = n.newer === (s === "l" ? "left" : "right");
+    return `<div class="nm" style="padding-left:${8 + d * 16}px" title="${esc(x.rel)}">${tw}<span class="ic">${dir ? ICON_DIR : ICON_FILE}</span><span class="tx">${esc(name)}</span></div>` +
+      `<div class="num">${dir ? "" : fmtSize(x.size)}</div><div class="tm${newer ? " newer" : ""}" ${newer ? 'title="Newer"' : ""}>${fmtTime(x.mtime)}</div>`;
+  }
+  function rowHtml(i) {
+    const { n, d } = F.rows[i];
+    const k = key(n);
+    return `<div class="frow st-${n.status}${F.sel.has(k) ? " sel" : ""}${i === F.cur ? " cur" : ""}" data-i="${i}" style="top:${i * RH}px">` +
+      side(n, "l", d) + `<div class="mid" title="${esc(TIP[n.status] + (n.note ? " - " + n.note : ""))}">${MID[n.status] || ""}</div>` + side(n, "r", d) + "</div>";
+  }
+  function summary() {
+    if (!F.res) return;
+    const c = F.res.counts;
+    status(`<b>${c.files}</b> files · <span style="color:var(--diff)">${c.different} different</span> · <span style="color:var(--left)">${c.left_only} left only</span> · ` +
+      `<span style="color:var(--right)">${c.right_only} right only</span> · ${c.identical} identical${c.minor ? ` (${c.minor} minor)` : ""}`,
+    `${F.sel.size ? F.sel.size + " selected · " : ""}${F.rows.length} shown · compared in ${F.res.took}s${F.res.errors.length ? ` · <span style="color:var(--diff)">${F.res.errors.length} unreadable</span>` : ""}`);
+  }
+
+  // ------------------------------------------------------------------------------------------ actions
+  function setFilter(f) { S.filter = f; store.set("filter", f); if (F.el) mount(null, F.el); }
+  function expandAll(on) {
+    if (!F.res) return;
+    const walk = (n) => { for (const c of n.children || []) if (c.kind === "dir") { if (on) F.open.add(key(c)); else F.open.delete(key(c)); walk(c); } };
+    walk(F.res.root); rebuild(true);
+  }
+  function toggle(i, force) {
+    const r = F.rows[i]; if (!r || r.n.kind !== "dir") return;
+    const k = key(r.n), on = force == null ? !F.open.has(k) : force;
+    if (on) F.open.add(k); else F.open.delete(k);
+    rebuild(true);
+  }
+  function rowAt(e) { const r = e.target.closest(".frow"); return r ? +r.dataset.i : -1; }
+  function onMouse(e) {
+    const i = rowAt(e);
+    if (i < 0) return;
+    if (e.target.dataset.tw) { toggle(i); return; }
+    if (e.button === 0 && e.detail === 2 && !e.shiftKey && !e.ctrlKey && !e.metaKey) { openRow(i); return; }   // rows are redrawn on click, so no dblclick event
+    if (e.button === 2 && F.sel.has(key(F.rows[i].n))) { F.cur = i; draw(); return; }
+    select(i, e.shiftKey, e.ctrlKey || e.metaKey);
+  }
+  function select(i, range, add) {
+    if (i < 0 || i >= F.rows.length) return;
+    if (range && F.anchor >= 0) {
+      if (!add) F.sel.clear();
+      const [a, b] = F.anchor < i ? [F.anchor, i] : [i, F.anchor];
+      for (let k = a; k <= b; k++) F.sel.add(key(F.rows[k].n));
+    } else if (add) {
+      const k = key(F.rows[i].n);
+      if (F.sel.has(k)) F.sel.delete(k); else F.sel.add(k);
+      F.anchor = i;
+    } else { F.sel.clear(); F.sel.add(key(F.rows[i].n)); F.anchor = i; }
+    F.cur = i; draw(); summary(); ensureVisible(i);
+  }
+  function ensureVisible(i) {
+    const sc = $(".fscroll", F.el); if (!sc) return;
+    if (i * RH < sc.scrollTop) sc.scrollTop = i * RH;
+    else if ((i + 1) * RH > sc.scrollTop + sc.clientHeight) sc.scrollTop = (i + 1) * RH - sc.clientHeight;
+  }
+  function openRow(i) {
+    const r = F.rows[i]; if (!r) return;
+    if (r.n.kind === "dir") return toggle(i);
+    const n = r.n;
+    const lp = join(F.res.left, (n.l || n.r).rel), rp = join(F.res.right, (n.r || n.l).rel);   // a missing side: where Save puts it
+    Twin.openFiles(lp, rp, n.name);
+  }
+  const join = (root, rel) => root + (/\\/.test(root) && !/\//.test(root) ? "\\" + rel.replace(/\//g, "\\") : "/" + rel);
+  function onCtx(e) {
+    e.preventDefault();
+    const i = rowAt(e);
+    if (i >= 0 && !F.sel.has(key(F.rows[i].n))) select(i, false, false);
+    const n = i >= 0 ? F.rows[i].n : null;
+    const items = [
+      { label: n && n.kind === "file" ? "Compare the two files" : "Open / close the folder", key: "Enter", run: () => openRow(i), disabled: !n },
+      "-",
+      { label: "Copy to the right", key: "Ctrl+Shift+→", run: () => copySel("lr"), disabled: !F.sel.size },
+      { label: "Copy to the left", key: "Ctrl+Shift+←", run: () => copySel("rl"), disabled: !F.sel.size },
+      { label: "Delete…", key: "Del", run: deleteSel, disabled: !F.sel.size },
+      "-",
+      { label: "Open the left file", run: () => openExt(n, "l"), disabled: !(n && n.l) },
+      { label: "Open the right file", run: () => openExt(n, "r"), disabled: !(n && n.r) },
+      { label: "Copy the left path", run: () => clip(n && n.l && join(F.res.left, n.l.rel)), disabled: !(n && n.l) },
+      { label: "Copy the right path", run: () => clip(n && n.r && join(F.res.right, n.r.rel)), disabled: !(n && n.r) },
+      "-",
+      { label: "Expand all", run: () => expandAll(true) }, { label: "Collapse all", run: () => expandAll(false) },
+    ];
+    menu(e.clientX, e.clientY, items);
+  }
+  async function openExt(n, s) {
+    try { await api("open", { path: join(s === "l" ? F.res.left : F.res.right, n[s].rel) }, { quiet: true }); } catch (e) { fail(e); }
+  }
+  async function clip(t) { try { await navigator.clipboard.writeText(t); toast("Path copied."); } catch (e) { toast(t); } }
+
+  /** The selected nodes as copy items: a folder on both sides gives the files shown inside it (the filter
+      applies); a folder on one side only is copied whole; nothing twice. */
+  function selectedItems() {
+    const picked = F.rows.filter((r) => F.sel.has(key(r.n))).map((r) => r.n);
+    const items = new Map();
+    const add = (n) => {
+      if (n.kind === "dir" && n.l && n.r) { for (const c of n.children || []) if (F.vis.get(c.id)) add(c); return; }
+      items.set(key(n), n);
+    };
+    picked.forEach(add);
+    return [...items.values()];
+  }
+  async function copySel(dir) {
+    if (!F.res) return;
+    const all = selectedItems();
+    const sk = dir === "lr" ? "l" : "r", dk = dir === "lr" ? "r" : "l";
+    const items = all.filter((n) => n[sk]);
+    const skipped = all.length - items.length;
+    if (!items.length) return toast(F.sel.size ? `Nothing to copy: the selection is not on the ${dir === "lr" ? "left" : "right"}.` : "Select files or folders first.", true);
+    const replace = items.filter((n) => n[dk] && n.kind === "file").length;
+    const same = items.filter((n) => n.kind === "file" && (n.status === "same")).length;
+    const from = dir === "lr" ? "left" : "right", to = dir === "lr" ? "right" : "left";
+    const list = items.slice(0, 12).map((n) => `<div class="p">${n.kind === "dir" ? "📁 " : ""}${esc(n[sk].rel)}</div>`).join("") + (items.length > 12 ? `<div class="muted">… and ${items.length - 12} more</div>` : "");
+    const ok = await modal(`Copy ${from} → ${to}`, `<p>Copy <b>${items.length}</b> item(s) from the ${from} to the ${to}.</p>
+      ${replace ? `<p>${replace} file(s) on the ${to} will be replaced${same ? ` (${same} of them identical)` : ""}. The old ones are kept: <b>History ▸ Undo</b> puts them back.</p>` : ""}
+      ${skipped ? `<p class="muted">${skipped} selected item(s) are not on the ${from} and are skipped.</p>` : ""}
+      <div class="list" style="padding:6px 10px">${list}</div>`, [{ label: "Cancel", value: false }, { label: `Copy to the ${to}`, value: true, cls: "primary" }], { wide: true });
+    if (!ok) return;
+    try {
+      const r = await api("copy", { left: F.res.left, right: F.res.right, direction: dir, rules: S.rules, items: items.map((n) => ({ l: n.l ? n.l.rel : null, r: n.r ? n.r.rel : null })) }, { label: "Copying…" });
+      toast(`Copied ${r.files} file(s) to the ${to}.` + (r.skipped.length ? ` ${r.skipped.length} skipped.` : ""));
+      await refresh(true);
+    } catch (e) { fail(e); refresh(true); }
+  }
+  async function deleteSel() {
+    if (!F.res) return;
+    const items = F.rows.filter((r) => F.sel.has(key(r.n))).map((r) => r.n);
+    if (!items.length) return toast("Select files or folders first.", true);
+    const L = items.filter((n) => n.l), R = items.filter((n) => n.r);
+    const v = await modal("Delete", `<p><b>${items.length}</b> item(s) selected - ${L.length} on the left, ${R.length} on the right.</p>
+      <p>Deleted items are moved to Twinspect's backup: <b>History ▸ Undo</b> puts them back.</p>`,
+    [{ label: "Cancel", value: null }, { label: `Delete on the left (${L.length})`, value: "l", cls: "warn", nokey: true },
+      { label: `Delete on the right (${R.length})`, value: "r", cls: "warn", nokey: true }, { label: "Delete on both sides", value: "both", cls: "warn", nokey: true }]);
+    if (!v) return;
+    try {
+      let n = 0;
+      if (v === "l" || v === "both") n += (await api("delete", { root: F.res.left, rels: L.map((x) => x.l.rel), side: "left" }, { label: "Deleting…" })).deleted;
+      if (v === "r" || v === "both") n += (await api("delete", { root: F.res.right, rels: R.map((x) => x.r.rel), side: "right" }, { label: "Deleting…" })).deleted;
+      toast(`Deleted ${n} item(s). History ▸ Undo puts them back.`);
+      F.sel.clear(); await refresh(true);
+    } catch (e) { fail(e); refresh(true); }
+  }
+  async function reportDialog() {
+    if (!F.res) return;
+    const v = await modal("Report", `<div class="form"><label>Entries</label><select id="rp-f">${Object.entries(S.info.filters).map(([k, l]) =>
+      `<option value="${k}" ${k === (S.filter === "all" ? "diffs" : S.filter) ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>
+      <label class="chk"><input type="checkbox" id="rp-d" checked> <span>Include the changed lines of each different text file</span></label></div>
+      <p class="muted">One HTML page - open it in any browser, attach it to a mail or a review.</p>`,
+    [{ label: "Cancel", value: null }, { label: "Save report", value: "go", cls: "primary" }], { collect: (d) => ({ f: $("#rp-f", d).value, d: $("#rp-d", d).checked }) });
+    if (!v) return;
+    try {
+      const r = await api("report", { left: F.res.left, right: F.res.right, rules: S.rules, structure: S.structure, filter: v.f, with_diffs: v.d }, { label: "Writing the report…" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([r.html], { type: "text/html" }));
+      const nm = (p) => p.split(/[\\/]/).filter(Boolean).pop() || "folder";
+      a.download = `twinspect_${nm(F.res.left)}_vs_${nm(F.res.right)}.html`;
+      document.body.appendChild(a); a.click(); a.remove();
+      toast("Report saved to your downloads.");
+      summary();
+    } catch (e) { fail(e); }
+  }
+
+  async function compare(l, r) {
+    const pair = l + "|" + r;
+    try {
+      const res = await api("compare", { left: l, right: r, rules: S.rules, structure: S.structure }, { label: "Comparing…" });
+      const fresh = pair !== F.pair;
+      F.res = res; F.pair = pair;
+      if (fresh) {
+        F.sel.clear(); F.cur = -1; F.anchor = -1; F.scroll = 0; F.open = new Set();
+        let dirs = 0;
+        const walk = (n) => { for (const c of n.children || []) if (c.kind === "dir") { dirs++; if (dirs < 400) { F.open.add(key(c)); walk(c); } } };
+        walk(res.root);
+      }
+      if (Twin.S.active === "folders") mount(null, $("#view"));
+      if (res.errors.length) toast(res.errors.length + " folder(s) could not be read - see the status bar.", true);
+    } catch (e) { fail(e); }
+  }
+  async function refresh(quietKeep) {
+    if (!F.res) return Twin.compare();
+    const keepSel = new Set(F.sel);
+    await compare(F.res.left, F.res.right);
+    if (quietKeep) { F.sel = keepSel; draw(); summary(); }
+  }
+  Twin.on("changed", () => { if (F.res) refresh(true); });
+
+  function keyDown(tab, e) {
+    if (!F.res) return;
+    const inInput = /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
+    const ctrl = e.ctrlKey || e.metaKey;
+    if (ctrl && e.key.toLowerCase() === "f") { e.preventDefault(); const f = $("#fl-find", F.el); if (f) { f.focus(); f.select(); } return; }
+    if (ctrl && e.key.toLowerCase() === "s") { e.preventDefault(); return Twin.saveSession(); }
+    if (inInput) return;
+    if (ctrl && e.shiftKey && e.key === "ArrowRight") { e.preventDefault(); return copySel("lr"); }
+    if (ctrl && e.shiftKey && e.key === "ArrowLeft") { e.preventDefault(); return copySel("rl"); }
+    if (ctrl && e.key.toLowerCase() === "a") { e.preventDefault(); F.rows.forEach((r) => F.sel.add(key(r.n))); draw(); summary(); return; }
+    const n = F.rows.length; if (!n) return;
+    const page = Math.max(1, Math.floor(($(".fscroll", F.el).clientHeight || 400) / RH) - 1);
+    const mv = { ArrowDown: 1, ArrowUp: -1, PageDown: page, PageUp: -page }[e.key];
+    if (mv) { e.preventDefault(); select(Math.max(0, Math.min(n - 1, (F.cur < 0 ? -1 : F.cur) + mv)), e.shiftKey, false); return; }
+    if (e.key === "Home") { e.preventDefault(); return select(0, e.shiftKey, false); }
+    if (e.key === "End") { e.preventDefault(); return select(n - 1, e.shiftKey, false); }
+    if (e.key === "ArrowRight" && F.cur >= 0) { e.preventDefault(); return toggle(F.cur, true); }
+    if (e.key === "ArrowLeft" && F.cur >= 0) {
+      e.preventDefault();
+      const r = F.rows[F.cur];
+      if (r.n.kind === "dir" && F.open.has(key(r.n))) return toggle(F.cur, false);
+      for (let k = F.cur - 1; k >= 0; k--) if (F.rows[k].d < r.d) return select(k, false, false);
+      return;
+    }
+    if (e.key === "Enter" && F.cur >= 0) { e.preventDefault(); return openRow(F.cur); }
+    if (e.key === "Delete") { e.preventDefault(); return deleteSel(); }
+  }
+
+  Twin.VIEWS.folders = { mount, unmount, key: keyDown };
+  return { compare, refresh, F, fileMatch };
+})();

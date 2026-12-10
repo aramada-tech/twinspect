@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="twinspect-token" content="__TOKEN__">
+<title>Twinspect</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><img src="icon.svg" alt="" width="22" height="22"><b>Twinspect</b><span class="ver">__VERSION__</span></div>
+  <nav id="tabs" class="tabs" role="tablist"></nav>
+  <div class="top-actions">
+    <button id="b-sessions" class="ghost" title="Saved sessions and recent comparisons">Sessions ▾</button>
+    <button id="b-history" class="ghost" title="Undo copies, deletes and saves">History</button>
+    <button id="b-theme" class="ghost icon" title="Light / dark"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 1.5a6.5 6.5 0 0 1 0 13z" fill="currentColor"/></svg></button>
+    <button id="b-help" class="ghost icon" title="Keyboard shortcuts (F1)">?</button>
+  </div>
+</header>
+
+<section id="paths" class="paths">
+  <div class="path-side">
+    <label for="p-left">Left</label>
+    <input id="p-left" list="dl-paths" spellcheck="false" autocomplete="off" placeholder="Folder or file on the left">
+    <button id="b-pick-left" class="ghost" title="Browse for the left folder">Browse…</button>
+  </div>
+  <button id="b-swap" class="ghost icon" title="Swap left and right">⇄</button>
+  <div class="path-side">
+    <label for="p-right">Right</label>
+    <input id="p-right" list="dl-paths" spellcheck="false" autocomplete="off" placeholder="Folder or file on the right">
+    <button id="b-pick-right" class="ghost" title="Browse for the right folder">Browse…</button>
+  </div>
+  <button id="b-compare" class="primary">Compare</button>
+  <datalist id="dl-paths"></datalist>
+</section>
+
+<main id="view"></main>
+
+<footer id="status" class="status"><span id="st-left">Ready.</span><span id="st-right"></span></footer>
+
+<div id="modal" class="modal" hidden><div class="dialog" role="dialog" aria-modal="true"><header></header><div class="body"></div><footer></footer></div></div>
+<div id="menu" class="menu" hidden></div>
+<div id="toast" class="toast" hidden></div>
+
+<script src="app.js"></script>
+<script src="syntax.js"></script>
+<script src="folders.js"></script>
+<script src="filediff.js"></script>
+<script>Twin.start();</script>
+</body>
+</html>

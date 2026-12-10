@@ -1,0 +1,28 @@
+[project]
+name = "twinspect"
+version = "0.1.0"
+description = "Compare two folders or two files, see what differs, copy across with undo."
+readme = "README.md"
+requires-python = ">=3.9"
+license = { file = "LICENSE.txt" }
+dependencies = []
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "Environment :: Web Environment",
+  "Topic :: Software Development",
+  "Topic :: Utilities",
+  "License :: Other/Proprietary License",
+]
+
+[project.scripts]
+twinspect = "twinspect.cli:main"
+
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["twinspect"]
+
+[tool.setuptools.package-data]
+twinspect = ["web/*"]

@@ -1,0 +1,9 @@
+CLAUDE.md
+__pycache__/
+*.pyc
+.venv/
+build/
+dist/
+*.spec.bak
+demo/out/
+*.egg-info/

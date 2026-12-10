@@ -1,0 +1,5 @@
+Twinspect
+Copyright (c) 2026 the Twinspect owner. All rights reserved.
+
+This software is proprietary. No licence to use, copy, modify or distribute it is granted except by a written
+licence agreement with the owner. The licence terms for sale are to be set by the owner.
