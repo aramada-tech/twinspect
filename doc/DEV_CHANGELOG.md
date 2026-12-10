@@ -1,5 +1,21 @@
 # Developer changelog (why)
 
+## 0.1.0.008 - 2026-12-10
+
+- Reported: scrolling up / down not working. Reproduced: the wheel did nothing over the middle strip, the old
+  overview bar on the far right and the headers (overflow hidden, no handler), and PageDown / Home / End did
+  nothing unless a pane had the focus (after any toolbar click the body has it). Now a wheel handler on the strip
+  and headers moves the panes, and keyDown scrolls the pane itself (UI-16). In the XML table PageDown was dead too.
+- Asked: in the middle, show which rows differ and click to go there. The far-right ruler moved into the middle
+  strip as a map (mapPaint / mapHit / mapWire, shared by the text and the XML table): one mark per hunk (not
+  per row) painted once to an offscreen canvas per layout, the view box and the current hunk on each draw, so a
+  scroll costs a drawImage. Row marks (.band) beside it, the copy arrows on top but their row lets clicks through.
+  The strip is 76 px. DIF-11.
+- Asked: go to the next difference. Next / Prev existed; at the last difference they now say so and, pressed
+  again, open the next file that differs from the folder session (Folders.nextFile, tree order, both sides,
+  differs = the diffs-without-orphans filter), closing the tab left when it is not dirty. DIF-12.
+- The XML toolbar wrapped onto two lines since Wrap / Indent were added: those two are only in the text view now.
+
 ## 0.1.0.007 - 2026-12-10
 
 - Asked: the exact word that differs marked in red over the row colour, and Python handled with its indentation.

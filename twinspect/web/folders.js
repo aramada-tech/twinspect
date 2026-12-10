@@ -549,6 +549,21 @@ const Folders = (() => {
     find() { const f = F.el && $("#fl-find", F.el); if (f) { f.focus(); f.select(); } },
     openSelected() { const i = F.cur >= 0 ? F.cur : F.rows.findIndex((r) => F.sel.has(key(r.n)) && r.n.kind === "file");
       if (i < 0 || F.rows[i].n.kind !== "file") return toast("Select a file first.", true); openRow(i); },
-    hasResult: () => !!F.res };
+    hasResult: () => !!F.res,
+    /** The file after (d = 1) or before (d = -1) the pair l / r, in the tree's order, among the files on both
+        sides that differ: opened in a tab; its name, or null when there is none. */
+    nextFile(l, r, d) {
+      if (!F.res) return null;
+      const files = [];
+      const walk = (n) => { for (const c of n.children || []) { if (c.kind === "file") { if (c.l && c.r && fileMatch(c, "diffs_no_orphans")) files.push(c); } else walk(c); } };
+      walk(F.res.root);
+      const pair = (n) => [join(F.res.left, n.l.rel), join(F.res.right, n.r.rel)];
+      const i = files.findIndex((n) => { const [a, b] = pair(n); return a === l && b === r; });
+      const n = files[i < 0 ? (d > 0 ? 0 : files.length - 1) : i + d];
+      if (!n) return null;
+      const [a, b] = pair(n);
+      Twin.openFiles(a, b, n.name);
+      return n.name;
+    } };
   return api_;
 })();

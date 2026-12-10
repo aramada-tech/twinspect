@@ -1,13 +1,13 @@
 # Twinspect handover
 
-**Last updated:** 2026-12-10 (0.1.0.007, faster on big files DIF-04 v2, orange changed rows, changed words in red + exact letters bold DIF-02 v2, Python/YAML indentation DIF-08, its screen DIF-09, Wrap DIF-10) · 2026-12-10 (0.1.0.006, MCP server MCP-01..04, ignore text matching CMP-13) · 2026-12-10 (0.1.0.004, XML side by side as a table XML-07, its screen XML-08, on the command line XML-09, text inside the files SRCH-01, drop taken from Explorer UI-10 v2) · 2026-12-10 (0.1.0.003, folders start closed UI-09, drop a folder on the window UI-10, watch open files + refresh all UI-11, folder icon in its status colour UI-12, picture toolbar with dropdowns UI-13, sessions UI-14, menu bar UI-15, no-orphans filter CMP-06 v2, only compare files CMP-12) · 2026-12-10 (0.1.0.002, rule "Comments in C-style code" CMP-11, XML by structure XML-01..04, copy line by line DIF-07, copy container by container XML-05/06, drag to copy UI-08).
+**Last updated:** 2026-12-10 (0.1.0.008, map in the middle DIF-11, next file at the end DIF-12, wheel and keys scroll everywhere UI-16) · 2026-12-10 (0.1.0.007, faster on big files DIF-04 v2, orange changed rows, changed words in red + exact letters bold DIF-02 v2, Python/YAML indentation DIF-08, its screen DIF-09, Wrap DIF-10) · 2026-12-10 (0.1.0.006, MCP server MCP-01..04, ignore text matching CMP-13) · 2026-12-10 (0.1.0.004, XML side by side as a table XML-07, its screen XML-08, on the command line XML-09, text inside the files SRCH-01, drop taken from Explorer UI-10 v2) · 2026-12-10 (0.1.0.003, folders start closed UI-09, drop a folder on the window UI-10, watch open files + refresh all UI-11, folder icon in its status colour UI-12, picture toolbar with dropdowns UI-13, sessions UI-14, menu bar UI-15, no-orphans filter CMP-06 v2, only compare files CMP-12) · 2026-12-10 (0.1.0.002, rule "Comments in C-style code" CMP-11, XML by structure XML-01..04, copy line by line DIF-07, copy container by container XML-05/06, drag to copy UI-08).
 
 ## 1. What it is
 A folder and file compare tool: Python standard library server (`twinspect/server.py`) + HTML window
 (`twinspect/web/`) + command line (`twinspect/cli.py`) over one engine (`twinspect/*.py`). See README.
 
 ## 2. State
-- Gate: `python scripts/gate.py` - 65 requirements (51 by tests; DIF-09, DIF-10, UI-06, UI-07, UI-08, UI-09, UI-12, UI-13, UI-14, UI-15, XML-04, XML-08, SRCH-01, DIF-07, XML-06 by the browser run).
+- Gate: `python scripts/gate.py` - 68 requirements (51 by tests; DIF-09, DIF-10, DIF-11, DIF-12, UI-16, UI-06, UI-07, UI-08, UI-09, UI-12, UI-13, UI-14, UI-15, XML-04, XML-08, SRCH-01, DIF-07, XML-06 by the browser run).
 - Browser run on the made-up demo: 22 checks, light and dark screenshots.
 - Not yet tried on Windows (Twinspect.bat, the Tk folder dialog, Edge --app, build_exe.bat).
 

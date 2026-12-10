@@ -7,21 +7,21 @@ that no test proves.
 
 Rows marked *browser* are proved by the browser run on the made-up demo (`demo/make_demo.py`), not by the gate.
 
-**Total: 65 requirements.**
+**Total: 68 requirements.**
 
 | Area | Count |
 |---|---|
 | Folder compare (CMP) | 13 |
-| File compare (DIF) | 10 |
+| File compare (DIF) | 12 |
 | XML compare (XML) | 9 |
 | Search (SRCH) | 1 |
 | File operations (OPS) | 7 |
-| Window (UI) | 15 |
+| Window (UI) | 16 |
 | Security (SEC) | 2 |
 | Command line (CLI) | 3 |
 | Report (RPT) | 1 |
 | MCP server (MCP) | 4 |
-| **Total** | **65** |
+| **Total** | **68** |
 
 ## Folder compare
 
@@ -54,6 +54,8 @@ Rows marked *browser* are proved by the browser run on the made-up demo (`demo/m
 | DIF-08 | v1 | In Python and YAML files (.py, .pyw, .pyi, .yaml, .yml) the indentation SHALL be part of the compare: the space rules SHALL not touch a line's leading spaces and tabs (spaces inside the line still follow them), so a changed indent - 4 spaces against 8, or a tab against spaces - is a difference in the file view and the folder compare. Such a row SHALL carry both indents in words ("4 spaces", "1 tab"), the changed indent SHALL be marked, and each side's indent style SHALL be given: spaces with the usual step, tabs, mixed (tabs and spaces in one file) or none. | Proposed; awaiting confirmation. |
 | DIF-09 | v1 | *browser* The changed words SHALL show in dark red on a light red ground inside the changed row's colour (light red on dark red in the dark theme), the exact letters that differ in bold bright red; a changed indent SHALL show hatched, with a red bar by the line number and the tooltip "Indentation changed: 4 spaces → 8 spaces". The button "· Indent" SHALL show the indentation (· a space, → a tab), on by default where indentation matters. The status bar SHALL give the number of indent changes and each side's indent style, "tabs + spaces mixed" in red. | Proposed; awaiting confirmation. |
 | DIF-10 | v1 | *browser* The button "↩ Wrap" (Alt+Z) SHALL fold long lines inside both panes, so nothing scrolls left and right: each row SHALL be as high as its longer side needs, both sides staying level, and SHALL fold again when the window changes size. Selecting, editing, copying and next / previous SHALL work as without it. The choice SHALL be kept for the next files opened. | Proposed; awaiting confirmation. |
+| DIF-11 | v1 | *browser* The strip between the two sides SHALL hold a map of the whole compare: a mark per difference (orange changed, red only left, green only right), the current one framed, the part in view as a grey box. A click on a mark SHALL go to that difference, a click elsewhere or a drag SHALL scroll there, and the tooltip SHALL name the difference ("Difference 3 of 12 · left line 150 · right line 150"; in the XML table the element). Beside the map, each changed row on screen SHALL be marked in its colour; a click on it SHALL make its difference the current one. The XML table SHALL show its place as "3 of 11". | Proposed; awaiting confirmation. |
+| DIF-12 | v1 | *browser* Next (F8) at the last difference, or Prev at the first, SHALL say so and stay; pressed again, it SHALL open the next (previous) file on both sides that differs, in the folder session's order, closing the tab it leaves when that has nothing unsaved. Without a folder compare it SHALL only say so. | Proposed; awaiting confirmation. |
 | DIF-07 | v1 | *browser* A click SHALL select a line, Shift+click or Shift+↑/↓ a range, Esc clears; double-click edits. Copy to right / Copy to left (toolbar, Alt+→ / Alt+←, right-click "Copy this line / the N selected lines") SHALL copy exactly the selected lines - replacing the other side's lines in those rows, inserting where it has none; with nothing selected, the current difference. The gutter arrows copy a whole difference. Every copy is undoable and saved only by Save. | Proposed; awaiting confirmation. |
 
 ## XML compare
@@ -107,6 +109,7 @@ Rows marked *browser* are proved by the browser run on the made-up demo (`demo/m
 | UI-13 | v1 | *browser* The folder view's toolbar SHALL be buttons with a picture over a label: All, Diffs (a dropdown with every filter), Same, the view (a dropdown: Always show folders; Compare files and folder structure; Only compare files; Ignore folder structure), Minor (minor differences count as identical, on / off), Rules, Copy → / ← Copy, Delete, Expand, Collapse, Select (a dropdown: all shown, the differences, the orphans, left only, right only, newer on either side, clear), Files (open the selected pair), Refresh, Swap, Report. The active filter and view SHALL show as pressed. Always show folders SHALL keep folders on both sides shown under any filter. | Proposed; awaiting confirmation. |
 | UI-14 | v1 | *browser* The window SHALL hold several sessions side by side as tabs, each a folder compare or a file compare with its own paths, filter, view, folder state and open file tabs. A file opened from a folder session SHALL open inside that session (its own tab row: Folders and its files). A new session (+, or Session menu) SHALL be a folder or a file compare; a new session given two files becomes a file session, folders typed into a file session open a session of their own. A session SHALL be named after what it compares; switching SHALL bring back its paths and tabs; closing one with unsaved files SHALL ask first; files open in any session SHALL be watched (UI-11). | Proposed; awaiting confirmation. |
 | UI-15 | v1 | *browser* A menu bar SHALL offer Session (new folder / file compare, save, saved and recent, close tab / session), Actions (compare, refresh, refresh everything, copy right / left, delete, compare the selected files, swap), Edit (undo, history, select all / differences / orphans, clear), Search (find a name, next / previous difference), View (filters, the three views, always show folders, minor, expand / collapse, light / dark), Tools (rules, report, history) and Help (shortcuts, about). Each entry SHALL do what its button or key does and SHALL be greyed where it does not apply to the shown tab. | Proposed; awaiting confirmation. |
+| UI-16 | v1 | *browser* The mouse wheel SHALL scroll both files wherever the pointer is on the compare (either side, the strip between them, the file headers; in the XML table the map too). PageUp / PageDown, Home / End and ↑ / ↓ (nothing selected) SHALL scroll the file tab wherever the focus is, also right after a toolbar button; in the XML table they move the selected row by a page, to the first or the last. | Proposed; awaiting confirmation. |
 
 ## Security
 

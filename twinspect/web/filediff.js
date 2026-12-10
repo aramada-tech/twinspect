@@ -34,6 +34,14 @@ const FileDiff = (() => {
     if (t.curHunk >= t.hunks.length) t.curHunk = t.hunks.length - 1;
   }
   function buildDisp(t) {
+    buildDisp2(t);
+    t.kOf = new Int32Array(t.rows.length).fill(-1);
+    t.disp.forEach((di, k) => { if (di >= 0) t.kOf[di] = k; });
+    t.hunkOf = new Int32Array(t.rows.length).fill(-1);
+    t.hunks.forEach((h, i) => { for (let r = h.first; r <= h.last; r++) t.hunkOf[r] = i; });
+    t.marks = null;
+  }
+  function buildDisp2(t) {
     if (!t.onlyChanges || !t.hunks.length) { t.disp = t.rows.map((_, i) => i); return; }
     const keep = new Array(t.rows.length).fill(false);
     t.hunks.forEach((h) => { for (let i = Math.max(0, h.first - 3); i <= Math.min(t.rows.length - 1, h.last + 3); i++) keep[i] = true; });
@@ -65,8 +73,8 @@ const FileDiff = (() => {
       <button id="fd-more" title="More">More ▾</button>
       <div class="sep"></div>
       <button id="fd-only" class="${t.onlyChanges ? "on" : ""}" title="Show only the changes with 3 lines around them">Only changes</button>
-      <button id="fd-wrap" class="${t.wrap ? "on" : ""}" title="Wrap long lines in both files: no scrolling left and right (Alt+Z)">↩ Wrap</button>
-      <button id="fd-ws" class="${t.showWs ? "on" : ""}" title="Show the indentation: · a space, → a tab">· Indent</button>
+      ${t.structure && t.isXml ? "" : `<button id="fd-wrap" class="${t.wrap ? "on" : ""}" title="Wrap long lines in both files: no scrolling left and right (Alt+Z)">↩ Wrap</button>
+      <button id="fd-ws" class="${t.showWs ? "on" : ""}" title="Show the indentation: · a space, → a tab">· Indent</button>`}
       <button id="fd-rules" title="Ignore spaces, case, line endings…">Rules…</button>
       ${t.isXml ? `<div class="sep"></div><div class="seg"><button id="fd-xs" class="${t.structure ? "on" : ""}" title="Compare the XML by structure: elements matched by SHORT-NAME, name or id; order and layout ignored">Structure</button><button id="fd-xt" class="${t.structure ? "" : "on"}" title="Compare the lines of text">Text</button></div>` : ""}
       <div class="grow"></div>
@@ -76,12 +84,12 @@ const FileDiff = (() => {
     </div>
     ${staleBar(t)}
     <div class="fd">
-      <div class="fd-heads"><div class="fd-head l"><span class="pth" title="${esc(t.L.path)}">&lrm;${esc(t.L.path || "(none)")}</span><span class="meta">${meta(t.L, t.dirtyL)}</span></div><div></div>
-        <div class="fd-head r"><span class="pth" title="${esc(t.R.path)}">&lrm;${esc(t.R.path || "(none)")}</span><span class="meta">${meta(t.R, t.dirtyR)}</span></div><div></div></div>
+      <div class="fd-heads"><div class="fd-head l"><span class="pth" title="${esc(t.L.path)}">&lrm;${esc(t.L.path || "(none)")}</span><span class="meta">${meta(t.L, t.dirtyL)}</span></div><div class="mid"></div>
+        <div class="fd-head r"><span class="pth" title="${esc(t.R.path)}">&lrm;${esc(t.R.path || "(none)")}</span><span class="meta">${meta(t.R, t.dirtyR)}</span></div></div>
       ${t.structure && t.isXml ? `<div class="xs" id="xs"><div class="empty-note"><span class="spin"></span>Comparing the XML structure…</div></div>` :
       t.binary ? `<div class="binary-note">${t.binary.too_big ? "Too big to show as text." : "Binary files."} ${t.binary.same ? "<b>They are identical.</b>" : "<b>They differ.</b>"}<br><span class="muted">${fmtSize(t.L.size)} / ${fmtSize(t.R.size)}</span></div>` :
-      `<div class="fd-body${t.wrap ? " wrap" : ""}"><div class="pane" id="pa-l" tabindex="0"><div class="spacer"></div></div><div class="gut"><div class="gin"></div></div>
-        <div class="pane" id="pa-r" tabindex="0"><div class="spacer"></div></div><div class="ruler" title="Click to jump"><canvas></canvas></div></div>`}
+      `<div class="fd-body${t.wrap ? " wrap" : ""}"><div class="pane" id="pa-l" tabindex="0"><div class="spacer"></div></div><div class="gut"><canvas class="map" title="Click a mark to go to that difference; click elsewhere or drag to scroll"></canvas><div class="gin"></div></div>
+        <div class="pane" id="pa-r" tabindex="0"><div class="spacer"></div></div></div>`}
     </div>`;
     $("#fd-prev", el).onclick = () => go(t, -1);
     $("#fd-next", el).onclick = () => go(t, 1);
@@ -99,8 +107,8 @@ const FileDiff = (() => {
       ]);
     };
     $("#fd-only", el).onclick = () => { t.onlyChanges = !t.onlyChanges; buildDisp(t); mount(t, el); };
-    $("#fd-wrap", el).onclick = () => setWrap(t, !t.wrap);
-    $("#fd-ws", el).onclick = (e) => { t.showWs = !t.showWs; e.currentTarget.classList.toggle("on", t.showWs); draw(t); };
+    if ($("#fd-wrap", el)) $("#fd-wrap", el).onclick = () => setWrap(t, !t.wrap);
+    if ($("#fd-ws", el)) $("#fd-ws", el).onclick = (e) => { t.showWs = !t.showWs; e.currentTarget.classList.toggle("on", t.showWs); draw(t); };
     $("#fd-rules", el).onclick = async () => { if (await Twin.rulesDialog()) { t.xml = null; if (t.structure && t.isXml) mount(t, el); else rediff(t); } };
     $("#fd-undo", el).onclick = () => undoEdit(t);
     $("#fd-ref", el).onclick = () => refresh(t);
@@ -135,10 +143,23 @@ const FileDiff = (() => {
       p.addEventListener("contextmenu", (e) => lineMenu(t, e));
       p.addEventListener("wheel", () => {}, { passive: true });
     });
-    $(".ruler", el).addEventListener("mousedown", (e) => {
-      const c = e.currentTarget.getBoundingClientRect();
-      const f = (e.clientY - c.top) / c.height;
-      pl.scrollTop = f * totalH(t) - pl.clientHeight / 2;
+    // the mouse wheel anywhere on the compare scrolls both files (the middle strip and the headers too)
+    const wheel = (e) => { e.preventDefault(); pl.scrollTop += e.deltaMode === 1 ? e.deltaY * LH : e.deltaMode === 2 ? e.deltaY * pl.clientHeight : e.deltaY; };
+    $(".gut", el).addEventListener("wheel", wheel, { passive: false });
+    $(".fd-heads", el).addEventListener("wheel", wheel, { passive: false });
+    mapWire($(".gut .map", el), {
+      total: () => totalH(t),
+      scrollTo: (y) => { pl.scrollTop = Math.max(0, y - pl.clientHeight / 2); },
+      hit: (y, tol) => {
+        const m = mapHit(t.marks, y, tol); if (!m) return null;
+        const h = t.hunks[m[3]], rl = hunkRange(t, h, "l"), rr = hunkRange(t, h, "r");
+        const lines = (x) => x[1] ? (x[1] > 1 ? `${x[0] + 1}-${x[0] + x[1]}` : `${x[0] + 1}`) : "none";
+        return { title: `Difference ${m[3] + 1} of ${t.hunks.length} · left line ${lines(rl)} · right line ${lines(rr)}`, go: () => { t.endHint = 0; t.curHunk = m[3]; scrollToHunk(t); } };
+      },
+    });
+    $(".gin", el).addEventListener("click", (e) => {                   // a row mark in the middle: that difference
+      const b = e.target.closest(".band"); if (!b || e.target.closest("button")) return;
+      t.endHint = 0; t.curHunk = +b.dataset.h; draw(t); info(t);
     });
     let lastW = pl.clientWidth;
     new ResizeObserver(() => {
@@ -172,6 +193,7 @@ const FileDiff = (() => {
     const w = Math.min(max, 4000) * measure() + 120;
     t.hfix = {};
     layout(t);
+    t.marks = null;
     $$(".pane .spacer", t.el).forEach((sp) => { sp.style.height = Math.max(1, totalH(t)) + "px"; sp.style.width = t.Y ? "100%" : w + "px"; });
   }
   // ------------------------------------------------------------------ rows' places (Wrap: rows grow)
@@ -252,6 +274,8 @@ const FileDiff = (() => {
       const row = t.rows[di];
       const cur = (ch && di >= ch.first && di <= ch.last ? " cur" : "") + (inSel(t, di) ? " sel" : "");
       hl += line(t, row, "l", k, cur); hr += line(t, row, "r", k, cur);
+      if (row.kind === "change" || row.kind === "del" || row.kind === "ins")
+        hg += `<div class="band k-${row.kind}${cur}" data-h="${t.hunkOf[di]}" style="top:${yOf(t, k)}px;height:${hOf(t, k)}px" title="Difference ${t.hunkOf[di] + 1} of ${t.hunks.length}"></div>`;
     }
     // gutter buttons at the first row of each change on screen
     t.hunks.forEach((h, i) => {
@@ -261,9 +285,29 @@ const FileDiff = (() => {
     });
     $(".spacer", pl).innerHTML = hl; $(".spacer", pr).innerHTML = hr;
     const g = $(".gin", t.el);
-    g.innerHTML = hg; g.style.transform = `translateY(${-top}px)`; g.style.position = "relative";
+    g.innerHTML = hg; g.style.transform = `translateY(${-top}px)`;
     $$("button", g).forEach((bt) => bt.addEventListener("click", () => { t.curHunk = +bt.dataset.h; copyHunk(t, bt.dataset.d); }));
-    if (!again && fixHeights(t, pl, pr)) draw(t, true);
+    if (!again && fixHeights(t, pl, pr)) { t.marks = null; return draw(t, true); }
+    mapView(t);
+  }
+  /** The middle map: marks once per layout (one per difference), the view box and the current one on every draw. */
+  function mapView(t) {
+    const cv = t.el && $(".gut .map", t.el), pl = t.el && $("#pa-l", t.el);
+    if (!cv || !pl) return;
+    if (!t.marks) t.marks = textMarks(t);
+    const h = t.curHunk >= 0 ? t.marks.find((m) => m[3] === t.curHunk) : null;
+    mapPaint(cv, totalH(t), t.marks, h ? [h[0], h[1]] : null, [pl.scrollTop, pl.clientHeight]);
+  }
+  function textMarks(t) {
+    const out = [];
+    t.hunks.forEach((h, i) => {
+      const k1 = t.kOf[h.first], k2 = t.kOf[h.last];
+      if (k1 < 0 || k2 < 0) return;
+      let kind = null;
+      for (let r = h.first; r <= h.last; r++) { const kd = t.rows[r].kind; kind = kind == null || kind === kd ? kd : "change"; }
+      out.push([yOf(t, k1), yOf(t, k2 + 1), kind === "del" || kind === "ins" ? kind : "change", i]);
+    });
+    return out;
   }
   function inSel(t, di) {
     if (t.selA == null) return false;
@@ -277,20 +321,86 @@ const FileDiff = (() => {
     const tip = row.kind === "minor" ? "Differs only in ignored text" : row.ind ? `Indentation changed: ${row.ind[0]} → ${row.ind[1]}` : "";
     return `<div class="ln k-${row.kind}${row.ind ? " ind" : ""}${cur}" data-k="${k}" style="${pos(t, k)}" ${tip ? `title="${esc(tip)}"` : ""}><span class="no">${idx + 1}</span><span class="tx">${html || " "}</span></div>`;
   }
-  function ruler(t) {
-    const c = $(".ruler canvas", t.el); if (!c) return;
-    const r = c.getBoundingClientRect();
-    c.width = Math.max(1, r.width * devicePixelRatio); c.height = Math.max(1, r.height * devicePixelRatio);
-    const g = c.getContext("2d"), n = Math.max(1, t.disp.length), H = c.height;
-    const css = getComputedStyle(document.documentElement);
-    const col = { change: css.getPropertyValue("--mark-chg"), del: css.getPropertyValue("--mark-del"), ins: css.getPropertyValue("--mark-ins") };
-    t.disp.forEach((di, k) => {
-      if (di < 0) return;
-      const kind = t.rows[di].kind; if (!col[kind]) return;
-      g.fillStyle = col[kind].trim() || "#f5c26b";
-      const T = Math.max(1, totalH(t));
-      g.fillRect(0, Math.floor(yOf(t, k) / T * H), c.width, Math.max(2 * devicePixelRatio, Math.ceil(hOf(t, k) / T * H)));
-    });
+  function ruler(t) {                                    // colours or size changed: draw the map again
+    const cv = t.el && $(".map", t.el); if (cv) cv._img = null;
+    if (t.structure && t.isXml) { if (t.xmap) t.xmap(); } else mapView(t);
+  }
+
+  // ----------------------------------------------------------------------- the map in the middle strip
+  /** A picture of the whole compare: a mark per difference (orange changed, red only left, green only right),
+      the current one framed, the part in view as a grey box. marks = [[y0, y1, kind, id], ...] in content
+      pixels, sorted by y0; total = the content height; view = [top, height]. */
+  const MAPC = { change: "--mark-chg", del: "--mark-del", ins: "--mark-ins" };
+  function mapPaint(cv, total, marks, cur, view) {
+    const r = cv.getBoundingClientRect(); if (!r.height || !r.width) return;
+    const dpr = devicePixelRatio || 1, W = Math.round(r.width * dpr), H = Math.round(r.height * dpr), T = Math.max(1, total);
+    if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; cv._img = null; }
+    if (!cv._img || cv._marks !== marks) {
+      const off = document.createElement("canvas"); off.width = W; off.height = H;
+      const o = off.getContext("2d"), css = getComputedStyle(document.documentElement), col = {};
+      for (const k in MAPC) col[k] = css.getPropertyValue(MAPC[k]).trim() || "#f5a442";
+      for (const [a, b, kind] of marks) { o.fillStyle = col[kind] || col.change; o.fillRect(0, Math.floor(a / T * H), W, Math.max(3 * dpr, Math.ceil((b - a) / T * H))); }
+      cv._img = off; cv._marks = marks;
+    }
+    const g = cv.getContext("2d");
+    g.clearRect(0, 0, W, H); g.drawImage(cv._img, 0, 0);
+    const vy = Math.floor(view[0] / T * H), vh = Math.max(8 * dpr, Math.ceil(view[1] / T * H));
+    g.fillStyle = "rgba(128,128,128,.22)"; g.fillRect(0, vy, W, vh);
+    g.strokeStyle = "rgba(128,128,128,.75)"; g.lineWidth = dpr; g.strokeRect(dpr / 2, vy + dpr / 2, W - dpr, vh - dpr);
+    if (cur) {
+      const css = getComputedStyle(document.documentElement);
+      g.strokeStyle = css.getPropertyValue("--acc").trim() || "#2f6fdf"; g.lineWidth = 2 * dpr;
+      const y = Math.floor(cur[0] / T * H);
+      g.strokeRect(dpr, y - dpr, W - 2 * dpr, Math.max(4 * dpr, Math.ceil((cur[1] - cur[0]) / T * H)) + 2 * dpr);
+    }
+  }
+  /** The mark nearest to y within tol (content pixels), or null. */
+  function mapHit(marks, y, tol) {
+    if (!marks || !marks.length) return null;
+    let lo = 0, hi = marks.length - 1;
+    while (lo < hi) { const m = (lo + hi + 1) >> 1; if (marks[m][0] <= y) lo = m; else hi = m - 1; }
+    let best = null, bd = Infinity;
+    for (let i = Math.max(0, lo - 1); i <= Math.min(marks.length - 1, lo + 1); i++) {
+      const [a, b] = marks[i], d = y < a ? a - y : y > b ? y - b : 0;
+      if (d <= tol && d < bd) { best = marks[i]; bd = d; }
+    }
+    return best;
+  }
+  /** Mouse on the map: a mark goes to that difference; elsewhere scrolls there, dragging scrolls along. */
+  function mapWire(cv, o) {
+    if (!cv) return;
+    const yAt = (e) => { const r = cv.getBoundingClientRect(); return Math.max(0, (e.clientY - r.top) / r.height) * o.total(); };
+    const tol = () => o.total() / Math.max(1, cv.getBoundingClientRect().height) * 4;
+    cv.onmousedown = (e) => {
+      if (e.button) return;
+      e.preventDefault();
+      const h = o.hit(yAt(e), tol());
+      if (h) return h.go();
+      o.scrollTo(yAt(e));
+      const mv = (ev) => o.scrollTo(yAt(ev));
+      const up = () => { window.removeEventListener("mousemove", mv); window.removeEventListener("mouseup", up); };
+      window.addEventListener("mousemove", mv); window.addEventListener("mouseup", up);
+    };
+    cv.onmousemove = (e) => {
+      const h = o.hit(yAt(e), tol());
+      cv.title = h ? h.title + " - click to go there" : "Click or drag to scroll there";
+      cv.style.cursor = h ? "pointer" : "default";
+    };
+  }
+  /** Next at the last difference (or Prev at the first): say so; pressed again, the next file that differs. */
+  function atEnd(t, d) {
+    const more = typeof Folders !== "undefined" && Folders.hasResult && Folders.hasResult();
+    if (more && t.endHint === d) {
+      t.endHint = 0;
+      const name = Folders.nextFile(t.left, t.right, d);
+      if (!name) return toast(d > 0 ? "No file that differs after this one." : "No file that differs before this one.");
+      toast(`${d > 0 ? "Next" : "Previous"} file that differs: ${name}`);
+      if (!t.dirty) Twin.closeTab(t.id);
+      return;
+    }
+    t.endHint = d;
+    toast((d > 0 ? "This was the last difference in this file." : "This was the first difference in this file.")
+      + (more ? ` Press ${d > 0 ? "Next (F8)" : "Prev (Shift+F8)"} again for the ${d > 0 ? "next" : "previous"} file that differs.` : ""));
   }
   function info(t) {
     const s = t.stats || {};
@@ -328,9 +438,9 @@ const FileDiff = (() => {
   function go(t, d) {
     if (t.structure && t.isXml && (t.xlay || "table") === "table") return xtMove(t, d, true);
     if (t.structure && t.isXml) return xmove(t, d);
-    if (!t.hunks.length) return;
-    if (t.curHunk < 0) t.curHunk = d > 0 ? 0 : t.hunks.length - 1;
-    else t.curHunk = Math.max(0, Math.min(t.hunks.length - 1, t.curHunk + d));
+    if (!t.hunks.length || (t.curHunk >= 0 && (t.curHunk + d < 0 || t.curHunk + d >= t.hunks.length))) return atEnd(t, d);
+    t.endHint = 0;
+    t.curHunk = t.curHunk < 0 ? (d > 0 ? 0 : t.hunks.length - 1) : t.curHunk + d;
     scrollToHunk(t);
   }
   // ------------------------------------------------------------------------------- XML by structure
@@ -499,7 +609,7 @@ const FileDiff = (() => {
         <button id="xt-exp" title="Open every element">Expand all</button><button id="xt-col" title="Close every element with something inside">Collapse all</button>
         <button id="xt-csv" title="Save the table as a CSV file (opens in a spreadsheet)">Save as CSV</button>
         <span class="muted"><span title="→ / ← (Alt+→ / Alt+←) copy the element with all inside it · F8 next difference · double-click shows it in the text">→ ← copies a whole element · F8 next · double-click: text</span></span></div>
-      <div class="xt-list" id="xt-list" tabindex="0"><div class="xt-sp"></div></div>`;
+      <div class="xt-wrap"><div class="xt-list" id="xt-list" tabindex="0"><div class="xt-sp"></div></div><canvas class="map xt-map"></canvas></div>`;
     xlayWire(t, el, box);
     const list = $("#xt-list", box), sp = $(".xt-sp", list);
     const cell = (i, r, side) => {
@@ -521,12 +631,42 @@ const FileDiff = (() => {
       }
       $$(".xt-row", list).forEach((n) => n.remove());
       sp.insertAdjacentHTML("afterend", html);
+      xmapView();
     };
+    const cv = $(".xt-map", box);
+    let xmarks = null;
+    const xmapView = () => {
+      if (!cv.isConnected) return;
+      cv.style.left = Math.round((list.clientWidth - 66) / 2) + "px"; cv.style.height = list.clientHeight + "px";
+      if (!xmarks) {
+        xmarks = []; const K = { changed: "change", lo: "del", ro: "ins" };
+        t.xtv.forEach((i, k) => {
+          const kd = K[x.rows[i].st]; if (!kd) return;
+          const last = xmarks[xmarks.length - 1];
+          if (last && last[2] === kd && last[1] === k * XRH) last[1] = (k + 1) * XRH; else xmarks.push([k * XRH, (k + 1) * XRH, kd, i]);
+        });
+      }
+      const k = t.xtv.indexOf(t.xrsel);
+      mapPaint(cv, t.xtv.length * XRH, xmarks, k >= 0 ? [k * XRH, (k + 1) * XRH] : null, [list.scrollTop, list.clientHeight]);
+    };
+    t.xmap = () => { xmarks = null; xmapView(); };
+    mapWire(cv, {
+      total: () => t.xtv.length * XRH,
+      scrollTo: (y) => { list.scrollTop = Math.max(0, y - list.clientHeight / 2); },
+      hit: (y, tol) => {
+        const m = mapHit(xmarks, y, tol); if (!m) return null;
+        const r = x.rows[m[3]], label = String(r.l || r.r || "").replace(/\s+/g, " ");
+        return { title: `${XST[r.st]}: ${label.length > 70 ? label.slice(0, 70) + "…" : label}`, go: () => { t.endHint = 0; t.xrsel = m[3]; xtShow(t); } };
+      },
+    });
+    cv.addEventListener("wheel", (e) => { e.preventDefault(); list.scrollTop += e.deltaMode === 1 ? e.deltaY * XRH : e.deltaY; }, { passive: false });
+    new ResizeObserver(() => xmapView()).observe(list);
     const paint = (keepTop) => {
       t.xtv = xtRows(t);
       t.xvis = t.xtv;
       sp.style.height = t.xtv.length * XRH + "px";
       if (!t.xtv.length) { $$(".xt-row", list).forEach((n) => n.remove()); }
+      xmarks = null;
       draw();
       if (!keepTop) xtShow(t);
     };
@@ -580,22 +720,32 @@ const FileDiff = (() => {
     if (k >= 0 && (k * XRH < list.scrollTop || (k + 1) * XRH > list.scrollTop + list.clientHeight)) list.scrollTop = Math.max(0, k * XRH - list.clientHeight / 3);
     t.xtop = list.scrollTop;
     if (t.xtdraw) t.xtdraw();
-    const p = $("#fd-pos", t.el), x2 = t.xtab, diffs = x2.rows.reduce((n, r) => n + (r.st === "changed" || r.st === "lo" || r.st === "ro" ? 1 : 0), 0);
-    if (p) p.textContent = diffs ? `${diffs} differ` : "no differences";
+    const p = $("#fd-pos", t.el), x2 = t.xtab, dl = xdiffs(t);
+    let at = 0;
+    for (let n = 0; n < dl.length && dl[n] <= t.xrsel; n++) at = n + 1;
+    if (p) p.textContent = dl.length ? `${at || "–"} of ${dl.length}` : "no differences";
     ["#fd-cr", "#fd-cl"].forEach((q) => { const b = $(q, t.el); if (b) b.disabled = x2.rows[t.xrsel].st === "same"; });
+  }
+  /** The rows that count as one difference each: changed, only left, only right (a one-side branch once). */
+  function xdiffs(t) {
+    const x = t.xtab;
+    if (x.dl) return x.dl;
+    x.dl = [];
+    x.rows.forEach((r, i) => {
+      if (r.st !== "changed" && r.st !== "lo" && r.st !== "ro") return;
+      if ((r.st === "lo" || r.st === "ro") && x.par[i] >= 0 && x.rows[x.par[i]].st === r.st) return;
+      x.dl.push(i);
+    });
+    return x.dl;
   }
   /** Arrow keys: one row; F8 / Next: the next row that itself differs (changed, only left, only right). */
   function xtMove(t, d, diffOnly) {
     const x = t.xtab; if (!x || x.error) return;
     if (diffOnly) {
-      let i = t.xrsel == null ? (d > 0 ? -1 : x.rows.length) : t.xrsel;
-      for (i += d; i >= 0 && i < x.rows.length; i += d) {
-        const r = x.rows[i];
-        if (r.st !== "changed" && r.st !== "lo" && r.st !== "ro") continue;
-        if ((r.st === "lo" || r.st === "ro") && x.par[i] >= 0 && x.rows[x.par[i]].st === r.st) continue;   // a whole one-side branch is one difference
-        t.xrsel = i; return xtShow(t);
-      }
-      return;
+      const dl = xdiffs(t), cur = t.xrsel == null ? (d > 0 ? -1 : x.rows.length) : t.xrsel;
+      const i = d > 0 ? dl.find((j) => j > cur) : [...dl].reverse().find((j) => j < cur);
+      if (i == null) return atEnd(t, d);
+      t.endHint = 0; t.xrsel = i; return xtShow(t);
     }
     const vis = t.xtv || [];
     let k = vis.indexOf(t.xrsel);
@@ -919,6 +1069,9 @@ const FileDiff = (() => {
     if (copyKey && e.key === "ArrowLeft") { e.preventDefault(); return copyAny(t, "rl"); }
     if (t.structure && t.isXml && (t.xlay || "table") === "table") {
       if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); return xtMove(t, e.key === "ArrowDown" ? 1 : -1, false); }
+      const list = $("#xt-list", t.el), page = list ? Math.max(1, Math.floor(list.clientHeight / XRH) - 1) : 20;
+      const by = { PageDown: page, PageUp: -page, Home: -1e9, End: 1e9 }[e.key];
+      if (by != null && !e.altKey) { e.preventDefault(); return xtMove(t, by, false); }
       if ((e.key === "ArrowRight" || e.key === "ArrowLeft") && t.xrsel != null && t.xtab.rows[t.xrsel].kids) {
         e.preventDefault(); if (e.key === "ArrowRight") t.xfold.delete(t.xrsel); else t.xfold.add(t.xrsel);
         const list = $("#xt-list", t.el); t.xtop = list ? list.scrollTop : 0; return structure(t, t.el);
@@ -930,6 +1083,13 @@ const FileDiff = (() => {
       if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); return xmove(t, e.key === "ArrowDown" ? 1 : -1); }
       if (e.key === "Enter" && t.xsel != null) { e.preventDefault(); return xshow(t, t.xsel); }
       return;
+    }
+    const pane = $("#pa-l", t.el);
+    if (pane && !e.altKey && !e.shiftKey) {                          // scroll keys work wherever the focus is
+      const page = pane.clientHeight - LH;
+      const by = { PageDown: page, PageUp: -page, Home: -1e9, End: 1e9 }[e.key];
+      if (by != null) { e.preventDefault(); pane.scrollTop += by; return; }
+      if ((e.key === "ArrowDown" || e.key === "ArrowUp") && t.selA == null) { e.preventDefault(); pane.scrollTop += e.key === "ArrowDown" ? LH : -LH; return; }
     }
     if ((e.key === "ArrowDown" || e.key === "ArrowUp") && t.selA != null) {
       e.preventDefault();

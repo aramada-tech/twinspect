@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.0.008 - 2026-12-10
+
+- A map of the whole compare in the middle strip, in the file view and the XML table: a mark per difference, click
+  it to go there; click elsewhere or drag to scroll. Changed rows on screen are marked beside it, click to select.
+- Next (F8) at the last difference says so; press it again for the next file that differs.
+- The mouse wheel scrolls everywhere on the compare (also over the middle strip and the headers); PageUp / PageDown /
+  Home / End work right after a toolbar click. XML table shows "3 of 11"; Wrap and Indent only in the text view.
+
 ## 0.1.0.007 - 2026-12-10
 
 - File compare: the changed words in a changed line show in red, and inside them the exact letters that differ in

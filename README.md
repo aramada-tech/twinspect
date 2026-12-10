@@ -62,7 +62,8 @@ installing besides Python 3.9+, and nothing leaves the machine.
 - **Python and YAML:** the indentation counts even when spaces are ignored - a line moved in or out of a block is a
   difference, marked "Indentation changed: 4 spaces → 8 spaces". The status bar shows each side's indent style and
   warns about tabs and spaces mixed; "· Indent" shows them.
-- Overview ruler, next / previous change (F8), "only the changes" view.
+- **Map in the middle:** every difference marked between the two files - click one to go there; next / previous
+  change (F8), and at the last one F8 again opens the next file that differs; "only the changes" view.
 - **Merge and edit:** copy the selected lines, one change or all changes across; edit, insert or delete lines; undo
   inside the tab. Save keeps each file's encoding, line endings and final newline, and refuses a file that changed
   on disk in the meantime.
