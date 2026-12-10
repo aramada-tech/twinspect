@@ -7,12 +7,12 @@ that no test proves.
 
 Rows marked *browser* are proved by the browser run on the made-up demo (`demo/make_demo.py`), not by the gate.
 
-**Total: 62 requirements.**
+**Total: 65 requirements.**
 
 | Area | Count |
 |---|---|
 | Folder compare (CMP) | 13 |
-| File compare (DIF) | 7 |
+| File compare (DIF) | 10 |
 | XML compare (XML) | 9 |
 | Search (SRCH) | 1 |
 | File operations (OPS) | 7 |
@@ -21,7 +21,7 @@ Rows marked *browser* are proved by the browser run on the made-up demo (`demo/m
 | Command line (CLI) | 3 |
 | Report (RPT) | 1 |
 | MCP server (MCP) | 4 |
-| **Total** | **62** |
+| **Total** | **65** |
 
 ## Folder compare
 
@@ -46,11 +46,14 @@ Rows marked *browser* are proved by the browser run on the made-up demo (`demo/m
 | ID | Ver | Requirement | Status |
 |---|---|---|---|
 | DIF-01 | v1 | Two text files SHALL be shown side by side with matching lines aligned and filler rows where a side has no line. Each block of changes is one difference, with next / previous. | Proposed; awaiting confirmation. |
-| DIF-02 | v1 | Inside a changed line, the changed characters SHALL be marked. | Proposed; awaiting confirmation. |
+| DIF-02 | v2 | Inside a changed line, the changed words SHALL be marked (a word with one changed letter is marked whole; a word is letters, digits and _, or one sign), the row keeping its colour, and inside a marked word the exact letters that differ SHALL be given too (a word on one side only: all its letters). Spaces, case and text that the rules ignore SHALL not be marked, and a mark SHALL hold no spaces at its ends. Two lines with no word in common SHALL be marked from the first word to the end. | Proposed; awaiting confirmation. |
 | DIF-03 | v1 | The text rules (CMP-04) SHALL apply to the file compare; lines that differ only by them are shown as minor, not as differences. | Proposed; awaiting confirmation. |
-| DIF-04 | v1 | Files of 20,000 lines SHALL compare in about a second (common head and tail first). | Proposed; awaiting confirmation. |
+| DIF-04 | v2 | Files of 100,000 lines with 1,000 changes spread over them SHALL compare in about a second, words and letters marked included (common head and tail first, then lines found once in each file as anchors, the matcher only between them; inside a line the same head and tail first), and the alignment SHALL stay correct: both files whole and in order, matched rows equal. | Proposed; awaiting confirmation. |
 | DIF-05 | v1 | Reading SHALL keep each file's encoding (UTF-8, UTF-8 with BOM, UTF-16, Windows-1252), line ending and final newline, and saving SHALL write them back unchanged. | Proposed; awaiting confirmation. |
 | DIF-06 | v1 | A unified diff SHALL be available (command line, report); hunks whose context touches are printed as one. | Proposed; awaiting confirmation. |
+| DIF-08 | v1 | In Python and YAML files (.py, .pyw, .pyi, .yaml, .yml) the indentation SHALL be part of the compare: the space rules SHALL not touch a line's leading spaces and tabs (spaces inside the line still follow them), so a changed indent - 4 spaces against 8, or a tab against spaces - is a difference in the file view and the folder compare. Such a row SHALL carry both indents in words ("4 spaces", "1 tab"), the changed indent SHALL be marked, and each side's indent style SHALL be given: spaces with the usual step, tabs, mixed (tabs and spaces in one file) or none. | Proposed; awaiting confirmation. |
+| DIF-09 | v1 | *browser* The changed words SHALL show in dark red on a light red ground inside the changed row's colour (light red on dark red in the dark theme), the exact letters that differ in bold bright red; a changed indent SHALL show hatched, with a red bar by the line number and the tooltip "Indentation changed: 4 spaces → 8 spaces". The button "· Indent" SHALL show the indentation (· a space, → a tab), on by default where indentation matters. The status bar SHALL give the number of indent changes and each side's indent style, "tabs + spaces mixed" in red. | Proposed; awaiting confirmation. |
+| DIF-10 | v1 | *browser* The button "↩ Wrap" (Alt+Z) SHALL fold long lines inside both panes, so nothing scrolls left and right: each row SHALL be as high as its longer side needs, both sides staying level, and SHALL fold again when the window changes size. Selecting, editing, copying and next / previous SHALL work as without it. The choice SHALL be kept for the next files opened. | Proposed; awaiting confirmation. |
 | DIF-07 | v1 | *browser* A click SHALL select a line, Shift+click or Shift+↑/↓ a range, Esc clears; double-click edits. Copy to right / Copy to left (toolbar, Alt+→ / Alt+←, right-click "Copy this line / the N selected lines") SHALL copy exactly the selected lines - replacing the other side's lines in those rows, inserting where it has none; with nothing selected, the current difference. The gutter arrows copy a whole difference. Every copy is undoable and saved only by Save. | Proposed; awaiting confirmation. |
 
 ## XML compare

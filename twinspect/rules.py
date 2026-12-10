@@ -12,6 +12,8 @@ Text rules (content method, text files only)
   ignore_blank_lines
   ignore_comments      /* */ and // comments in C-style source files (.c .h .cpp .java .js ...); a line that
                        holds only a comment counts as blank
+                       Python and YAML files (.py .pyw .pyi .yaml .yml) keep their indentation under the space
+                       rules: it is part of the code there, so a changed indent is always a difference
   ignore_text          regular expressions; the text they match is left out of every line (dates and times,
                        "generated on" headers, version stamps). A pattern that is not valid is skipped.
 xml_smart          XML / ARXML files compare by structure: elements matched by SHORT-NAME, name or id, order
@@ -38,6 +40,58 @@ C_STYLE = {".c", ".h", ".cc", ".cpp", ".cxx", ".c++", ".hh", ".hpp", ".hxx", ".h
            ".java", ".js", ".mjs", ".cjs", ".jsx", ".ts", ".tsx", ".cs", ".go", ".rs", ".swift", ".kt", ".kts",
            ".scala", ".dart", ".m", ".mm", ".php", ".groovy", ".gradle", ".proto", ".jsonc"}
 
+# Files where the indentation is part of the meaning: the space rules never touch a line's leading whitespace.
+INDENT_SIGNIFICANT = {".py", ".pyw", ".pyi", ".yaml", ".yml"}
+
+
+def keeps_indent(name) -> bool:
+    """True when the file name says indentation matters (Python, YAML)."""
+    return bool(name) and os.path.splitext(str(name))[1].lower() in INDENT_SIGNIFICANT
+
+
+def indent_of(line: str) -> str:
+    """The leading spaces and tabs of a line ('' for a blank line)."""
+    return "" if not line.strip() else line[:len(line) - len(line.lstrip(" \t"))]
+
+
+def indent_words(ws: str) -> str:
+    """An indentation in words: '4 spaces', '1 tab', '1 tab + 2 spaces', 'none'."""
+    if not ws:
+        return "none"
+    t, sp = ws.count("\t"), ws.count(" ")
+    part = [f"{t} tab{'s' if t > 1 else ''}"] if t else []
+    part += [f"{sp} space{'s' if sp > 1 else ''}"] if sp else []
+    return " + ".join(part)
+
+
+def indent_style(lines: list) -> dict:
+    """How a file indents: {kind: spaces | tabs | mixed | none, step: the usual step in spaces, tabs: lines
+    indented with a tab, spaces: lines indented with spaces, both: lines whose indent holds both}."""
+    tabs = spaces = both = 0
+    widths = {}
+    prev = 0
+    for line in lines:
+        c = line[:1]
+        if c != " " and c != "\t":                  # most lines: no indent at all, or empty
+            if c:
+                prev = 0
+            continue
+        rest = line.lstrip(" \t")
+        if not rest.strip():                         # a blank line
+            continue
+        ws = line[:len(line) - len(rest)]
+        has_t, has_s = "\t" in ws, " " in ws
+        both += has_t and has_s
+        tabs += has_t and not has_s
+        spaces += has_s and not has_t
+        if has_s and not has_t:
+            w = len(ws)
+            if w > prev:
+                widths[w - prev] = widths.get(w - prev, 0) + 1
+            prev = w
+    kind = "none" if not (tabs or spaces or both) else "mixed" if both or (tabs and spaces) else "tabs" if tabs else "spaces"
+    step = max(widths, key=lambda k: (widths[k], -k)) if widths else 0
+    return {"kind": kind, "step": step, "tabs": tabs, "spaces": spaces, "both": both}
 
 # Ready-made patterns for ignore_text (shown in the rules dialog, --ignore-preset on the command line).
 TEXT_PRESETS = {
@@ -177,8 +231,13 @@ class Rules:
             object.__setattr__(self, "_rx_key", key)
         return self._rx
 
-    def norm(self, line: str) -> str:
-        """A line as the text rules see it (the line has no line ending)."""
+    def norm(self, line: str, keep_indent: bool = False) -> str:
+        """A line as the text rules see it (the line has no line ending). keep_indent: the leading spaces and
+        tabs stay exactly as written whatever the space rules say (Python, YAML)."""
+        if keep_indent:
+            lead = indent_of(line)
+            if lead:
+                return lead + self.norm(line[len(lead):])
         s = line
         for rx in self._text_rx():
             s = rx.sub("", s)
@@ -203,7 +262,8 @@ class Rules:
 
     def norm_lines(self, lines: list, name=None) -> list:
         code, only_comment = self.code_lines(lines, name)
-        out = [self.norm(x) for i, x in enumerate(code) if i not in only_comment]
+        keep = keeps_indent(name) and (self.ignore_all_space or self.ignore_space_change)
+        out = [self.norm(x, keep) for i, x in enumerate(code) if i not in only_comment]
         if self.ignore_blank_lines:
             out = [x for x in out if x.strip()]
         return out

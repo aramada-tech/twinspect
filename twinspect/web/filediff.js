@@ -26,7 +26,9 @@ const FileDiff = (() => {
     t.loaded = true;
   }
   function setDiff(t, d) {
-    t.rows = d.rows; t.hunks = d.hunks; t.stats = d.stats;
+    t.rows = d.rows; t.hunks = d.hunks; t.stats = d.stats; t.indent = d.indent || null;
+    if (t.showWs === undefined) t.showWs = !!t.indent;
+    if (t.wrap === undefined) t.wrap = !!store.get("wrap", false);   // indentation matters (Python, YAML): show it
     t.stL = Syntax.states(t.L.lines, t.lang); t.stR = Syntax.states(t.R.lines, t.lang);
     buildDisp(t);
     if (t.curHunk >= t.hunks.length) t.curHunk = t.hunks.length - 1;
@@ -63,6 +65,8 @@ const FileDiff = (() => {
       <button id="fd-more" title="More">More ▾</button>
       <div class="sep"></div>
       <button id="fd-only" class="${t.onlyChanges ? "on" : ""}" title="Show only the changes with 3 lines around them">Only changes</button>
+      <button id="fd-wrap" class="${t.wrap ? "on" : ""}" title="Wrap long lines in both files: no scrolling left and right (Alt+Z)">↩ Wrap</button>
+      <button id="fd-ws" class="${t.showWs ? "on" : ""}" title="Show the indentation: · a space, → a tab">· Indent</button>
       <button id="fd-rules" title="Ignore spaces, case, line endings…">Rules…</button>
       ${t.isXml ? `<div class="sep"></div><div class="seg"><button id="fd-xs" class="${t.structure ? "on" : ""}" title="Compare the XML by structure: elements matched by SHORT-NAME, name or id; order and layout ignored">Structure</button><button id="fd-xt" class="${t.structure ? "" : "on"}" title="Compare the lines of text">Text</button></div>` : ""}
       <div class="grow"></div>
@@ -76,7 +80,7 @@ const FileDiff = (() => {
         <div class="fd-head r"><span class="pth" title="${esc(t.R.path)}">&lrm;${esc(t.R.path || "(none)")}</span><span class="meta">${meta(t.R, t.dirtyR)}</span></div><div></div></div>
       ${t.structure && t.isXml ? `<div class="xs" id="xs"><div class="empty-note"><span class="spin"></span>Comparing the XML structure…</div></div>` :
       t.binary ? `<div class="binary-note">${t.binary.too_big ? "Too big to show as text." : "Binary files."} ${t.binary.same ? "<b>They are identical.</b>" : "<b>They differ.</b>"}<br><span class="muted">${fmtSize(t.L.size)} / ${fmtSize(t.R.size)}</span></div>` :
-      `<div class="fd-body"><div class="pane" id="pa-l" tabindex="0"><div class="spacer"></div></div><div class="gut"><div class="gin"></div></div>
+      `<div class="fd-body${t.wrap ? " wrap" : ""}"><div class="pane" id="pa-l" tabindex="0"><div class="spacer"></div></div><div class="gut"><div class="gin"></div></div>
         <div class="pane" id="pa-r" tabindex="0"><div class="spacer"></div></div><div class="ruler" title="Click to jump"><canvas></canvas></div></div>`}
     </div>`;
     $("#fd-prev", el).onclick = () => go(t, -1);
@@ -95,6 +99,8 @@ const FileDiff = (() => {
       ]);
     };
     $("#fd-only", el).onclick = () => { t.onlyChanges = !t.onlyChanges; buildDisp(t); mount(t, el); };
+    $("#fd-wrap", el).onclick = () => setWrap(t, !t.wrap);
+    $("#fd-ws", el).onclick = (e) => { t.showWs = !t.showWs; e.currentTarget.classList.toggle("on", t.showWs); draw(t); };
     $("#fd-rules", el).onclick = async () => { if (await Twin.rulesDialog()) { t.xml = null; if (t.structure && t.isXml) mount(t, el); else rediff(t); } };
     $("#fd-undo", el).onclick = () => undoEdit(t);
     $("#fd-ref", el).onclick = () => refresh(t);
@@ -132,9 +138,13 @@ const FileDiff = (() => {
     $(".ruler", el).addEventListener("mousedown", (e) => {
       const c = e.currentTarget.getBoundingClientRect();
       const f = (e.clientY - c.top) / c.height;
-      pl.scrollTop = f * t.disp.length * LH - pl.clientHeight / 2;
+      pl.scrollTop = f * totalH(t) - pl.clientHeight / 2;
     });
-    new ResizeObserver(() => { draw(t); ruler(t); }).observe(pl);
+    let lastW = pl.clientWidth;
+    new ResizeObserver(() => {
+      if (t.wrap && pl.clientWidth !== lastW) { lastW = pl.clientWidth; size(t); }
+      draw(t); ruler(t);
+    }).observe(pl);
     size(t);
     pl.scrollTop = t.scroll || 0;
     draw(t); ruler(t); info(t);
@@ -160,18 +170,83 @@ const FileDiff = (() => {
     for (const s of t.L.lines) if (s.length > max) max = s.length;
     for (const s of t.R.lines) if (s.length > max) max = s.length;
     const w = Math.min(max, 4000) * measure() + 120;
-    $$(".pane .spacer", t.el).forEach((sp) => { sp.style.height = Math.max(1, t.disp.length * LH) + "px"; sp.style.width = w + "px"; });
+    t.hfix = {};
+    layout(t);
+    $$(".pane .spacer", t.el).forEach((sp) => { sp.style.height = Math.max(1, totalH(t)) + "px"; sp.style.width = t.Y ? "100%" : w + "px"; });
   }
-  function draw(t) {
+  // ------------------------------------------------------------------ rows' places (Wrap: rows grow)
+  /** Without Wrap every row is LH high. With Wrap a row is as high as its longer side needs at the pane's width,
+      so the two sides stay level; t.Y[k] = the top of display row k. A row drawn taller than counted (tabs,
+      font) is put right after drawing (t.hfix). */
+  function layout(t) {
+    t.Y = null;
+    const pl = t.wrap && t.el && $("#pa-l", t.el), pr = pl && $("#pa-r", t.el);
+    if (!pl) return;
+    const cols = Math.min(wrapCols(pl), wrapCols(pr));
+    t.cols = cols;
+    const Y = new Array(t.disp.length + 1); Y[0] = 0;
+    for (let k = 0; k < t.disp.length; k++) Y[k + 1] = Y[k] + rowLines(t, k, cols) * LH;
+    t.Y = Y;
+  }
+  function wrapCols(pane) {
+    const sp = $(".spacer", pane), probe = document.createElement("div");
+    probe.className = "ln"; probe.style.visibility = "hidden"; probe.innerHTML = '<span class="no"></span><span class="tx"></span>';
+    sp.appendChild(probe);
+    const tx = $(".tx", probe), cs = getComputedStyle(tx);
+    const w = tx.getBoundingClientRect().width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    sp.removeChild(probe);
+    return Math.max(8, Math.floor(w / measure()));
+  }
+  function textCols(s) {
+    if (s == null) return 0;
+    if (s.indexOf("\t") < 0) return Math.min(s.length, 4000);   // no tab: one column per character
+    let c = 0;
+    for (const ch of s.length > 4000 ? s.slice(0, 4000) : s) c = ch === "\t" ? (Math.floor(c / 4) + 1) * 4 : c + 1;
+    return c;
+  }
+  function rowLines(t, k, cols) {
+    const di = t.disp[k];
+    if (di < 0) return 1;
+    const r = t.rows[di];
+    const n = Math.max(1, Math.ceil(textCols(r.l == null ? null : t.L.lines[r.l]) / cols), Math.ceil(textCols(r.r == null ? null : t.R.lines[r.r]) / cols));
+    return Math.max(n, t.hfix[k] || 0);
+  }
+  const yOf = (t, k) => t.Y ? t.Y[Math.min(k, t.Y.length - 1)] : k * LH;
+  const hOf = (t, k) => t.Y ? t.Y[k + 1] - t.Y[k] : LH;
+  const totalH = (t) => yOf(t, t.disp.length);
+  const pos = (t, k) => `top:${yOf(t, k)}px${t.Y ? `;height:${hOf(t, k)}px` : ""}`;
+  function kAt(t, y) {                                    // the display row at height y
+    if (!t.Y) return Math.floor(y / LH);
+    let lo = 0, hi = t.disp.length;
+    while (lo < hi) { const m = (lo + hi + 1) >> 1; if (t.Y[m] <= y) lo = m; else hi = m - 1; }
+    return lo;
+  }
+  /** With Wrap: rows drawn taller than counted get their real height, and the view is drawn again (once). */
+  function fixHeights(t, pl, pr) {
+    if (!t.Y) return false;
+    const need = {};
+    [pl, pr].forEach((p) => $$(".ln[data-k]", p).forEach((ln) => {
+      const tx = $(".tx", ln); if (!tx) return;
+      const n = Math.ceil((tx.scrollHeight - 1) / LH), k = +ln.dataset.k;
+      if (n * LH > hOf(t, k)) need[k] = Math.max(need[k] || 0, n);
+    }));
+    const ks = Object.keys(need);
+    if (!ks.length) return false;
+    ks.forEach((k) => { t.hfix[k] = need[k]; });
+    layout(t);
+    $$(".pane .spacer", t.el).forEach((sp) => { sp.style.height = Math.max(1, totalH(t)) + "px"; });
+    return true;
+  }
+  function draw(t, again) {
     const pl = $("#pa-l", t.el), pr = $("#pa-r", t.el);
     if (!pl) return;
-    const top = pl.scrollTop, a = Math.max(0, Math.floor(top / LH) - 20), b = Math.min(t.disp.length, Math.ceil((top + pl.clientHeight) / LH) + 20);
+    const top = pl.scrollTop, a = Math.max(0, kAt(t, top) - 20), b = Math.min(t.disp.length, kAt(t, top + pl.clientHeight) + 21);
     const ch = t.curHunk >= 0 ? t.hunks[t.curHunk] : null;
     let hl = "", hr = "", hg = "";
     for (let k = a; k < b; k++) {
       const di = t.disp[k];
       if (di < 0) {
-        const s = `<div class="ln k-gap" style="top:${k * LH}px"><span class="no"></span><span class="tx muted">⋯ ${-di} identical line(s)</span></div>`;
+        const s = `<div class="ln k-gap" style="${pos(t, k)}"><span class="no"></span><span class="tx muted">⋯ ${-di} identical line(s)</span></div>`;
         hl += s; hr += s; continue;
       }
       const row = t.rows[di];
@@ -182,12 +257,13 @@ const FileDiff = (() => {
     t.hunks.forEach((h, i) => {
       const k = t.disp.indexOf(h.first);
       if (k < a || k > b) return;
-      hg += `<div class="h" style="top:${k * LH + 1}px"><button class="to-r" data-h="${i}" data-d="lr" title="Copy this change to the right">→</button><button class="to-l" data-h="${i}" data-d="rl" title="Copy this change to the left">←</button></div>`;
+      hg += `<div class="h" style="top:${yOf(t, k) + 1}px"><button class="to-r" data-h="${i}" data-d="lr" title="Copy this change to the right">→</button><button class="to-l" data-h="${i}" data-d="rl" title="Copy this change to the left">←</button></div>`;
     });
     $(".spacer", pl).innerHTML = hl; $(".spacer", pr).innerHTML = hr;
     const g = $(".gin", t.el);
     g.innerHTML = hg; g.style.transform = `translateY(${-top}px)`; g.style.position = "relative";
     $$("button", g).forEach((bt) => bt.addEventListener("click", () => { t.curHunk = +bt.dataset.h; copyHunk(t, bt.dataset.d); }));
+    if (!again && fixHeights(t, pl, pr)) draw(t, true);
   }
   function inSel(t, di) {
     if (t.selA == null) return false;
@@ -195,11 +271,11 @@ const FileDiff = (() => {
   }
   function line(t, row, s, k, cur) {
     const idx = row[s], lines = s === "l" ? t.L.lines : t.R.lines, st = s === "l" ? t.stL : t.stR;
-    if (idx == null) return `<div class="ln k-fill${cur}" style="top:${k * LH}px"><span class="no"></span><span class="tx"></span></div>`;
-    const spans = row.kind === "change" ? (s === "l" ? row.ls : row.rs) : null;
-    const whole = row.kind === "change" && !spans.length;
-    const html = Syntax.render(lines[idx], t.lang, st[idx], whole ? [] : spans);
-    return `<div class="ln k-${row.kind}${cur}" data-k="${k}" style="top:${k * LH}px" ${row.kind === "minor" ? 'title="Differs only in ignored text"' : ""}><span class="no">${idx + 1}</span><span class="tx">${html || " "}</span></div>`;
+    if (idx == null) return `<div class="ln k-fill${cur}" data-k="${k}" style="${pos(t, k)}"><span class="no"></span><span class="tx"></span></div>`;
+    const ch = row.kind === "change";
+    const html = Syntax.render(lines[idx], t.lang, st[idx], ch ? row[s + "s"] : null, t.showWs, ch ? row[s + "c"] : null);
+    const tip = row.kind === "minor" ? "Differs only in ignored text" : row.ind ? `Indentation changed: ${row.ind[0]} → ${row.ind[1]}` : "";
+    return `<div class="ln k-${row.kind}${row.ind ? " ind" : ""}${cur}" data-k="${k}" style="${pos(t, k)}" ${tip ? `title="${esc(tip)}"` : ""}><span class="no">${idx + 1}</span><span class="tx">${html || " "}</span></div>`;
   }
   function ruler(t) {
     const c = $(".ruler canvas", t.el); if (!c) return;
@@ -212,19 +288,40 @@ const FileDiff = (() => {
       if (di < 0) return;
       const kind = t.rows[di].kind; if (!col[kind]) return;
       g.fillStyle = col[kind].trim() || "#f5c26b";
-      g.fillRect(0, Math.floor(k / n * H), c.width, Math.max(2 * devicePixelRatio, Math.ceil(H / n)));
+      const T = Math.max(1, totalH(t));
+      g.fillRect(0, Math.floor(yOf(t, k) / T * H), c.width, Math.max(2 * devicePixelRatio, Math.ceil(hOf(t, k) / T * H)));
     });
   }
   function info(t) {
     const s = t.stats || {};
     if (t.binary) return status(`${t.binary.same ? "Identical" : "Different"} binary files`, "");
-    status(t.hunks.length ? `<b>${t.hunks.length}</b> difference(s) · ${s.changed} changed, ${s.deleted} only left, ${s.inserted} only right${s.minor ? ` · ${s.minor} minor` : ""}`
+    status(t.hunks.length ? `<b>${t.hunks.length}</b> difference(s) · ${s.changed} changed, ${s.deleted} only left, ${s.inserted} only right${s.indent ? ` · <span class="ind-note">${s.indent} indent change(s)</span>` : ""}${s.minor ? ` · ${s.minor} minor` : ""}`
       : `<b>No differences</b>${s.minor ? ` · ${s.minor} line(s) differ only in ignored text` : ""}`,
-    `${t.L.lines.length} / ${t.R.lines.length} lines${t.lang ? " · " + t.lang.toUpperCase() : ""}`);
+    `${t.L.lines.length} / ${t.R.lines.length} lines${t.lang ? " · " + t.lang.toUpperCase() : ""}${indentInfo(t)}`);
     const p = $("#fd-pos", t.el);
     if (p) p.textContent = t.hunks.length ? `${t.curHunk >= 0 ? t.curHunk + 1 : "–"} of ${t.hunks.length}` : "no differences";
     ["#fd-prev", "#fd-next"].forEach((q) => { const b = $(q, t.el); if (b) b.disabled = !t.hunks.length; });
     ["#fd-cr", "#fd-cl"].forEach((q) => { const b = $(q, t.el); if (b) b.disabled = !t.hunks.length && t.selA == null; });
+  }
+
+  /** Wrap on / off for this tab; the choice is kept for the next files opened. */
+  function setWrap(t, on) {
+    const pl = t.el && $("#pa-l", t.el);
+    const k = pl ? kAt(t, pl.scrollTop) : 0;          // keep the top row in view
+    t.wrap = on; store.set("wrap", on);
+    if (!pl) return;
+    $("#fd-wrap", t.el).classList.toggle("on", on);
+    $(".fd-body", t.el).classList.toggle("wrap", on);
+    pl.scrollLeft = 0; $("#pa-r", t.el).scrollLeft = 0;
+    size(t); pl.scrollTop = yOf(t, k); draw(t); ruler(t);
+  }
+  /** How each side indents, when indentation matters: "indent 4 spaces | tabs", mixed sides in red. */
+  function indentInfo(t) {
+    if (!t.indent) return "";
+    const w = (x) => x.kind === "spaces" ? `${x.step || "?"} spaces` : x.kind === "tabs" ? "tabs"
+      : x.kind === "mixed" ? `<span class="ind-note" title="${x.tabs + x.both} line(s) indented with tabs, ${x.spaces + x.both} with spaces">tabs + spaces mixed</span>` : "none";
+    const l = w(t.indent.left), r = w(t.indent.right);
+    return ` · indent ${l === r ? l : `${l} | ${r}`}`;
   }
 
   // ---------------------------------------------------------------------------------------- moving
@@ -585,7 +682,7 @@ const FileDiff = (() => {
     const i = t.rows.findIndex((r) => (side === "l" ? r.l : r.r) === line);
     if (i < 0) return;
     const k = t.disp.indexOf(i);
-    pl.scrollTop = Math.max(0, k * LH - pl.clientHeight / 3);
+    pl.scrollTop = Math.max(0, yOf(t, k) - pl.clientHeight / 3);
     const h = t.hunks.findIndex((hh) => hh.first <= i && i <= hh.last);
     if (h >= 0) t.curHunk = h;
     draw(t); info(t);
@@ -594,7 +691,7 @@ const FileDiff = (() => {
     const pl = $("#pa-l", t.el); if (!pl) return;
     const h = t.hunks[t.curHunk]; if (!h) return;
     const k = t.disp.indexOf(h.first);
-    pl.scrollTop = Math.max(0, k * LH - pl.clientHeight / 3);
+    pl.scrollTop = Math.max(0, yOf(t, k) - pl.clientHeight / 3);
     draw(t); info(t);
   }
 
@@ -814,6 +911,7 @@ const FileDiff = (() => {
     }
     if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
     if (ctrl && !e.shiftKey && e.key.toLowerCase() === "z" && t.undo.length) { e.preventDefault(); return undoEdit(t); }
+    if (e.altKey && (e.key === "z" || e.key === "Z") && !(t.structure && t.isXml) && !t.binary) { e.preventDefault(); return setWrap(t, !t.wrap); }
     if ((e.altKey && e.key === "ArrowDown") || (e.key === "F8" && !e.shiftKey)) { e.preventDefault(); return go(t, 1); }
     if ((e.altKey && e.key === "ArrowUp") || (e.key === "F8" && e.shiftKey)) { e.preventDefault(); return go(t, -1); }
     const copyKey = e.altKey || (ctrl && e.shiftKey);                // Alt+→ or Ctrl+Shift+→ as in the folder view
@@ -841,7 +939,7 @@ const FileDiff = (() => {
       if (k < 0 || k >= t.disp.length) return;
       if (e.shiftKey) t.selB = t.disp[k]; else { t.selA = t.selB = t.disp[k]; }
       const pl = $("#pa-l", t.el);
-      if (pl && (k * LH < pl.scrollTop || (k + 1) * LH > pl.scrollTop + pl.clientHeight)) pl.scrollTop = Math.max(0, k * LH - pl.clientHeight / 2);
+      if (pl && (yOf(t, k) < pl.scrollTop || yOf(t, k + 1) > pl.scrollTop + pl.clientHeight)) pl.scrollTop = Math.max(0, yOf(t, k) - pl.clientHeight / 2);
       return draw(t);
     }
     if (e.key === "Escape" && t.selA != null) { t.selA = t.selB = null; return draw(t); }

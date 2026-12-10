@@ -1,5 +1,32 @@
 # Developer changelog (why)
 
+## 0.1.0.007 - 2026-12-10
+
+- Asked: the exact word that differs marked in red over the row colour, and Python handled with its indentation.
+  Marks moved from characters to words (DIF-02 v2): `_TOK` splits a line into words, space runs and signs, and the
+  SequenceMatcher runs on those, so 3000u -> 3500u marks 3000u, not one digit. The old "ratio < 0.25 = no marks"
+  became "no word in common = mark from the first word to the end", so a rewritten line is red too.
+- Indentation (DIF-08): Rules.norm(keep_indent) keeps the leading whitespace exactly for .py/.pyi/.pyw/.yaml/.yml,
+  in both the file view and the folder compare (norm_lines takes the name). YAML added because its indent is
+  meaning too. Tab against spaces is a difference, not normalised to a width: Python refuses inconsistent mixes.
+- Then asked: the exact letters in bold red even inside one word (rows carry lc / rc: a second SequenceMatcher
+  on the characters of each replaced word run, clipped to the kept word marks), and a wrap option for both
+  files. Wrap keeps the virtual scroll: t.Y holds each row's top, a row as high as its longer side needs at the
+  pane's width (columns from a probe row; tabs at stop 4), both panes from the same table so they stay level;
+  rows the browser draws taller than counted are measured after drawing and given their real height (hfix).
+  The choice is kept in the browser (twinspect.wrap). DIF-10 proposed.
+- Then asked: changed rows orange, and "everything fast" with large files. Colours cost nothing. Measured
+  (the engine alone, this PC): 100k lines / 1% changed 886 ms at 0.1.0.006 -> 523 ms; 100k / 20% 3492 -> 1753;
+  20k all changed 2339 -> 1325; 20k / 1% 125 -> 95. How: lines found once in each file are anchors (longest
+  increasing run, O(n log n)) and SequenceMatcher runs only between them (`_line_ops`, SMALL 400); two stretches
+  with no line in common are one replace; inside a line the same head and tail tokens are taken off before the
+  matcher, a single changed token skips it, and the bold letters are the word minus its common start and end;
+  token offsets by accumulate; the indent guard only when a space rule is on; same / minor / del / ins rows no
+  longer carry empty ls / rs (smaller answer). A random test (300 edits, scratch) gave no wrong alignment; 3/300
+  matched slightly fewer lines than the full matcher, all with swapped lines. In the window (100k lines, 1,000
+  changes): open and draw 1.75 s, next difference 18 ms, a scroll jump 18 ms, Wrap on 0.25 s. DIF-04 v2.
+- Not done: Python `#` comments for the ignore-comments rule (it is C-style only).
+
 ## 0.1.0.006 - 2026-12-10
 
 - Asked: make it an MCP server, after asking whether there is a standard. Text answers use the unified diff of

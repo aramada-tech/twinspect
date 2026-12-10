@@ -417,6 +417,7 @@ const Twin = (() => {
       ["Ctrl+Z", "Undo the last copy, delete or save"], ["Alt+↓ / Alt+↑ or F8 / Shift+F8", "Next / previous difference"],
       ["Click / Shift+click a line", "Select lines in a file tab (Shift+↑/↓ extends, Esc clears)"],
       ["Alt+→ / Alt+←", "File tab: copy the selected lines, the current difference or the selected XML change"],
+      ["Alt+Z", "File tab: wrap long lines on / off"],
       ["Ctrl+W", "Close the file tab"], ["Ctrl+F", "Find a name"], ["Esc", "Close a dialog or menu"]];
     modal("Keyboard shortcuts", `<div class="keys">${k.map(([a, b]) => `<span><kbd>${esc(a)}</kbd></span><span>${esc(b)}</span>`).join("")}</div>
       <p class="muted" style="margin-top:14px">Twinspect ${esc(S.info.version)} · settings and backups in ${esc(S.info.home)}</p>`);

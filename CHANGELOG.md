@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.0.007 - 2026-12-10
+
+- File compare: the changed words in a changed line show in red, and inside them the exact letters that differ in
+  bold; spaces, case and ignored text are not marked.
+- "↩ Wrap" (Alt+Z): long lines fold in both files, no scrolling left and right; the rows stay level.
+- Changed lines have an orange background.
+- Faster on big files: 100,000 lines with 1,000 changes compare in about half a second (was about one second).
+- Python and YAML: the indentation counts even when spaces are ignored. A changed indent is marked, with
+  "Indentation changed: 4 spaces → 8 spaces" on the line; the status bar gives each side's indent style and warns
+  when tabs and spaces are mixed. "· Indent" shows the spaces and tabs.
+
 ## 0.1.0.006 - 2026-12-10
 
 - MCP server: `python -m twinspect mcp` - an AI assistant compares folders, files, XML and searches text without

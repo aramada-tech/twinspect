@@ -111,20 +111,32 @@ const Syntax = (() => {
 
   const ESC = { "&": "&amp;", "<": "&lt;", ">": "&gt;" };
   const MAXCOL = 4000;
-  /** html for one line: colours + changed character ranges (spans = [[a,b],...]; whole = mark everything) */
-  function render(s, lg, state, spans) {
+  /** html for one line: colours + changed words (spans = [[a,b],...], marked red) and inside them the exact
+     letters that differ (strong, bold); ws = show the indentation (· a space, → a tab). A mark that holds only
+     spaces (a changed indent) gets the class w. */
+  function render(s, lg, state, spans, ws, strong) {
     let line = s.length > MAXCOL ? s.slice(0, MAXCOL) : s;
     const { cls } = scan(line, lg, state);
     const mark = new Array(line.length).fill(false);
     (spans || []).forEach(([a, b]) => { for (let k = a; k < b && k < line.length; k++) mark[k] = true; });
+    const bold = new Array(line.length).fill(false);
+    (strong || []).forEach(([a, b]) => { for (let k = a; k < b && k < line.length; k++) bold[k] = mark[k]; });
+    const lead = line.trim() ? line.length - line.replace(/^[ \t]+/, "").length : 0;
     let out = "", k = 0;
     while (k < line.length) {
-      const c = cls[k], m = mark[k];
+      const c = cls[k], m = mark[k], bd = bold[k];
       let j = k;
       let txt = "";
-      while (j < line.length && cls[j] === c && mark[j] === m) { txt += ESC[line[j]] || line[j]; j++; }
+      let blank = true;
+      while (j < line.length && cls[j] === c && mark[j] === m && bold[j] === bd) {
+        const x = line[j];
+        if (x !== " " && x !== "\t") blank = false;
+        txt += ws && j < lead ? (x === "\t" ? '<span class="ws-t">\t</span>' : '<span class="ws-s"> </span>') : ESC[x] || x;
+        j++;
+      }
       let h = c ? `<span class="${c}">${txt}</span>` : txt;
-      if (m) h = `<mark>${h}</mark>`;
+      if (bd) h = `<b>${h}</b>`;
+      if (m) h = blank ? `<mark class="w">${h}</mark>` : `<mark>${h}</mark>`;
       out += h; k = j;
     }
     if (s.length > MAXCOL) out += `<span class="sx-com"> … (${s.length - MAXCOL} more characters)</span>`;

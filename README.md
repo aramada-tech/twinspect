@@ -56,8 +56,12 @@ installing besides Python 3.9+, and nothing leaves the machine.
 
 ![File compare](doc/images/file.png)
 
-- Lines side by side with the changed characters marked; colours for C / C++, Python, JavaScript / JSON, CSS and
-  HTML / XML.
+- Lines side by side; inside a changed line the **changed words show in red** and the exact letters that differ
+  in bold. Colours for C / C++, Python, JavaScript / JSON, CSS and HTML / XML.
+- **↩ Wrap** (Alt+Z): long lines fold in both files, so nothing scrolls left and right.
+- **Python and YAML:** the indentation counts even when spaces are ignored - a line moved in or out of a block is a
+  difference, marked "Indentation changed: 4 spaces → 8 spaces". The status bar shows each side's indent style and
+  warns about tabs and spaces mixed; "· Indent" shows them.
 - Overview ruler, next / previous change (F8), "only the changes" view.
 - **Merge and edit:** copy the selected lines, one change or all changes across; edit, insert or delete lines; undo
   inside the tab. Save keeps each file's encoding, line endings and final newline, and refuses a file that changed
