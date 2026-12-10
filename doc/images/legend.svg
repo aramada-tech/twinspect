@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="200" viewBox="0 0 960 200" font-family="Segoe UI, system-ui, -apple-system, Helvetica, Arial, sans-serif">
+  <rect width="960" height="200" rx="14" fill="#fbfcfe"/>
+  <text x="32" y="40" font-size="22" font-weight="700" fill="#1d2433">Reading the screen</text>
+  <g font-size="13" fill="#1d2433">
+    <!-- folder icons -->
+    <path d="M34 66c0-2 1.5-3.5 3.5-3.5h8l3.5 3.5h14c2 0 3.5 1.5 3.5 3.5v14c0 2-1.5 3.5-3.5 3.5h-25.5c-2 0-3.5-1.5-3.5-3.5z" fill="#d23b2e"/>
+    <text x="76" y="81">folder with a difference inside</text>
+    <path d="M34 106c0-2 1.5-3.5 3.5-3.5h8l3.5 3.5h14c2 0 3.5 1.5 3.5 3.5v14c0 2-1.5 3.5-3.5 3.5h-25.5c-2 0-3.5-1.5-3.5-3.5z" fill="#8a93a6"/>
+    <text x="76" y="121">folder, everything the same</text>
+    <path d="M34 146c0-2 1.5-3.5 3.5-3.5h8l3.5 3.5h14c2 0 3.5 1.5 3.5 3.5v14c0 2-1.5 3.5-3.5 3.5h-25.5c-2 0-3.5-1.5-3.5-3.5z" fill="#7a3ff0"/>
+    <text x="76" y="161">folder on one side only</text>
+
+    <!-- marks -->
+    <text x="330" y="81" font-size="17" font-weight="700" fill="#d23b2e">≠</text><text x="360" y="81"><tspan fill="#d23b2e" font-weight="600">red</tspan> file - the contents differ</text>
+    <text x="330" y="121" font-size="17" font-weight="700" fill="#1d2433">=</text><text x="360" y="121">identical</text>
+    <text x="330" y="161" font-size="17" font-weight="700" fill="#8a93a6">≈</text><text x="360" y="161"><tspan fill="#8a93a6" font-weight="600">grey</tspan> - differs only in what the rules ignore</text>
+
+    <text x="660" y="81" font-size="15" font-weight="700" fill="#7a3ff0">◀</text><text x="686" y="81"><tspan fill="#7a3ff0" font-weight="600">purple</tspan> - left side only</text>
+    <text x="660" y="121" font-size="15" font-weight="700" fill="#7a3ff0">▶</text><text x="686" y="121"><tspan fill="#7a3ff0" font-weight="600">purple</tspan> - right side only</text>
+    <text x="660" y="161" font-size="15" font-weight="700" fill="#d23b2e">▲</text><text x="686" y="161"><tspan font-weight="700">bold time</tspan> - the newer side</text>
+  </g>
+</svg>

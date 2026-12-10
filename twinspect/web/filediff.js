@@ -19,7 +19,7 @@ const FileDiff = (() => {
     t.L = r.left; t.R = r.right; t.binary = r.binary || null;
     t.lang = Syntax.lang(t.left || t.right) || Syntax.lang(t.right);
     t.isXml = !t.binary && XML_RE.test(t.left || "") && XML_RE.test(t.right || "") && t.L.exists && t.R.exists;
-    if (t.structure === undefined) t.structure = t.isXml && S.rules.xml_smart !== false;
+    if (t.structure === undefined) t.structure = t.isXml && S.rules.xml_smart !== false && !t.goto;
     t.xml = null;
     t.undo = []; t.dirtyL = false; t.dirtyR = false; t.curHunk = -1; t.ack = null; t.stale = null;
     setDiff(t, r.diff);
@@ -138,8 +138,19 @@ const FileDiff = (() => {
     size(t);
     pl.scrollTop = t.scroll || 0;
     draw(t); ruler(t); info(t);
+    if (t.goto) return goto(t);
     if (t.curHunk < 0 && t.hunks.length && !t.scroll) { t.curHunk = 0; scrollToHunk(t); }
     pl.focus();
+  }
+  /** Open at a line (a text search hit): the text view, that line in the middle, the searched text marked. */
+  async function goto(t) {
+    const g = t.goto; t.goto = null;
+    if (!g) return;
+    if (t.structure) { t.structure = false; t.onlyChanges = false; buildDisp(t); t.goto = g; return mount(t, t.el); }
+    toLine(t, g.side, g.line - 1);
+    draw(t);
+    const pl = $("#pa-l", t.el); if (pl) pl.focus();
+    if (t.find) toast(`First line with “${t.find}”: ${g.side === "l" ? "left" : "right"} line ${g.line}.`);
   }
   function unmount(t) { const p = t.el && $("#pa-l", t.el); if (p) t.scroll = p.scrollTop; }
   const fmtSize = (n) => n == null ? "" : n < 1024 ? n + " B" : n < 1048576 ? (n / 1024).toFixed(1) + " KB" : (n / 1048576).toFixed(1) + " MB";
@@ -218,6 +229,7 @@ const FileDiff = (() => {
 
   // ---------------------------------------------------------------------------------------- moving
   function go(t, d) {
+    if (t.structure && t.isXml && (t.xlay || "table") === "table") return xtMove(t, d, true);
     if (t.structure && t.isXml) return xmove(t, d);
     if (!t.hunks.length) return;
     if (t.curHunk < 0) t.curHunk = d > 0 ? 0 : t.hunks.length - 1;
@@ -233,6 +245,7 @@ const FileDiff = (() => {
     return { lr: "Copy to right (the right takes the left value)", rl: "Copy to left (the left takes the right value)" };
   }
   async function structure(t, el) {
+    if ((t.xlay || "table") === "table") return xtable(t, el);
     const box = $("#xs", el);
     if (!t.xml) {
       try { t.xml = await api("xmldiff", { a: t.L.lines, b: t.R.lines, rules: S.rules }, { quiet: true }); }
@@ -266,7 +279,7 @@ const FileDiff = (() => {
       box.innerHTML = `<div class="empty-note"><b>Same XML content.</b><br><span class="muted">Elements are matched by SHORT-NAME, name or id; order and indentation${ign.length ? " and the attributes " + esc(ign.join(", ")) : ""} are ignored.</span></div>`;
       return;
     }
-    box.innerHTML = `<div class="xs-bar"><input id="xs-q" placeholder="Filter by name, path or value" value="${esc(t.xq || "")}">
+    box.innerHTML = `<div class="xs-bar">${xlaySeg(t)}<input id="xs-q" placeholder="Filter by name, path or value" value="${esc(t.xq || "")}">
         <div class="seg" id="xs-k">${[["", "All"], ["changed", "Changed"], ["removed", "Only left"], ["added", "Only right"]].map(([k, l]) => `<button data-k="${k}" class="${(t.xk || "") === k ? "on" : ""}">${l}${k ? ` <span class="muted">${c[k] || 0}</span>` : ""}</button>`).join("")}</div>
         <span class="muted">→ / ← copy a value or a whole container (Alt+→ / Alt+←) · double-click shows it in the text</span></div>
       <div class="xs-list" id="xs-list" tabindex="0"></div>`;
@@ -296,6 +309,7 @@ const FileDiff = (() => {
     t.xpaint = () => { $$(".xs-row", list).forEach((r) => r.classList.toggle("sel", +r.dataset.i === t.xsel)); syncBar();
       const s = t.xsel != null && $(`.xs-row[data-i="${t.xsel}"]`, list); if (s) s.scrollIntoView({ block: "nearest" }); };
     paint();
+    xlayWire(t, el, box);
     $("#xs-q", box).oninput = (e) => { t.xq = e.target.value; paint(); };
     $$("#xs-k button", box).forEach((b) => { b.onclick = () => { t.xk = b.dataset.k; $$("#xs-k button", box).forEach((o) => o.classList.toggle("on", o === b)); paint(); }; });
     list.onclick = (e) => {
@@ -320,6 +334,219 @@ const FileDiff = (() => {
       ]);
     };
     if (t.xfocus) { list.focus(); t.xfocus = false; }
+  }
+  // ------------------------------------------------------------- XML side by side (XML-07)
+  const XRH = 22;
+  const XST = { same: "Same", changed: "Changed", inner: "Something inside differs", lo: "Only left", ro: "Only right" };
+  function xlaySeg(t) {
+    const lay = t.xlay || "table";
+    return `<div class="seg" id="xs-lay"><button data-l="table" class="${lay === "table" ? "on" : ""}" title="Both files side by side, every element on its own row, matched by name">Side by side</button><button data-l="list" class="${lay === "list" ? "on" : ""}" title="Only the changes, as a list">Changes</button></div>`;
+  }
+  function xlayWire(t, el, box) {
+    $$("#xs-lay button", box).forEach((b) => { b.onclick = () => { if ((t.xlay || "table") !== b.dataset.l) { t.xlay = b.dataset.l; structure(t, el); } }; });
+  }
+  const xdiff = (r) => r.st !== "same";
+  /** The rows to draw: folded branches, the "only changes" switch and the filter applied. */
+  function xtRows(t) {
+    const x = t.xtab, rows = x.rows, out = [];
+    const q = (t.xq || "").toLowerCase();
+    let keep = null;
+    if (q) {                                               // rows that match, and the rows above them
+      keep = new Uint8Array(rows.length);
+      rows.forEach((r, i) => {
+        if (![r.l, r.r].some((v) => v && v.toLowerCase().includes(q))) return;
+        for (let k = i; k >= 0 && !keep[k]; k = x.par[k]) keep[k] = 1;
+        for (let k = i + 1; k < rows.length && rows[k].d > r.d; k++) keep[k] = 1;   // and what is inside them
+      });
+    }
+    for (let i = 0; i < rows.length; i++) {
+      const r = rows[i];
+      if ((t.xonly && !xdiff(r)) || (keep && !keep[i])) { i = x.end[i] - 1; continue; }
+      out.push(i);
+      if (t.xfold.has(i)) i = x.end[i] - 1;
+    }
+    return out;
+  }
+  async function xtable(t, el) {
+    const box = $("#xs", el);
+    if (!t.xtab) {
+      try { t.xtab = await api("xmltable", { a: t.L.lines, b: t.R.lines, rules: S.rules }, { quiet: true }); }
+      catch (e) { t.xtab = { error: e.message }; }
+      if (!box.isConnected) return;
+      const x = t.xtab;
+      if (!x.error) {                                      // parent and end of each row's branch
+        const n = x.rows.length, st = [];
+        x.par = new Int32Array(n); x.end = new Int32Array(n);
+        x.rows.forEach((r, i) => {
+          while (st.length && x.rows[st[st.length - 1]].d >= r.d) x.end[st.pop()] = i;
+          x.par[i] = st.length ? st[st.length - 1] : -1; st.push(i);
+        });
+        while (st.length) x.end[st.pop()] = n;
+      }
+    }
+    const x = t.xtab;
+    if (x.error) {
+      box.innerHTML = `<div class="empty-note">Not compared by structure: ${esc(x.error)}<br><br><button id="xs-text">Show the text compare</button></div>`;
+      $("#xs-text", box).onclick = () => { t.structure = false; mount(t, el); };
+      status("Not compared by structure", "");
+      return;
+    }
+    if (!t.xfold) t.xfold = new Set();
+    const c = x.counts, nd = c.changed + c.lo + c.ro;
+    const only = $("#fd-only", el);
+    if (only) { only.disabled = false; only.classList.toggle("on", !!t.xonly); only.title = "Show only the rows that differ (and the rows above them)";
+      only.onclick = () => { t.xonly = !t.xonly; only.classList.toggle("on", t.xonly); paint(true); }; }
+    status(nd ? `<b>${nd}${x.truncated ? "+" : ""}</b> element(s) differ · ${c.changed} changed, ${c.lo} only left, ${c.ro} only right · ${c.same} same`
+      : "<b>Same XML content</b> · order or layout may differ", `${x.rows.length} elements · XML side by side`);
+    box.innerHTML = `<div class="xs-bar">${xlaySeg(t)}<input id="xs-q" placeholder="Filter by name or value" value="${esc(t.xq || "")}">
+        <button id="xt-exp" title="Open every element">Expand all</button><button id="xt-col" title="Close every element with something inside">Collapse all</button>
+        <button id="xt-csv" title="Save the table as a CSV file (opens in a spreadsheet)">Save as CSV</button>
+        <span class="muted"><span title="→ / ← (Alt+→ / Alt+←) copy the element with all inside it · F8 next difference · double-click shows it in the text">→ ← copies a whole element · F8 next · double-click: text</span></span></div>
+      <div class="xt-list" id="xt-list" tabindex="0"><div class="xt-sp"></div></div>`;
+    xlayWire(t, el, box);
+    const list = $("#xt-list", box), sp = $(".xt-sp", list);
+    const cell = (i, r, side) => {
+      const s = side === "l" ? r.l : r.r, no = side === "l" ? r.ll : r.rl;
+      if (s == null) return `<div class="xt-c ${side} none"><span class="no"></span></div>`;
+      const tw = r.kids ? `<span class="tw" data-f="${i}">${t.xfold.has(i) ? "▸" : "▾"}</span>` : '<span class="tw"></span>';
+      const m = s.match(/^(\S+)(  (\S.*?))?((?: [\w:.-]+="[^"]*")*)(?: = (.*))?$/s) || [s, s];
+      const body = `<span class="tg">${esc(m[1] || "")}</span>${m[3] ? ` <b>${esc(m[3])}</b>` : ""}${m[4] ? `<span class="at">${esc(m[4])}</span>` : ""}${m[5] != null ? ` <span class="eq">=</span> <span class="vl">${esc(m[5])}</span>` : ""}`;
+      return `<div class="xt-c ${side}"><span class="no">${no || ""}</span><span class="tx" style="padding-left:${6 + r.d * 16}px">${tw}${body}</span></div>`;
+    };
+    const draw = () => {
+      const vis = t.xtv, top = list.scrollTop, h = list.clientHeight || 600;
+      const a = Math.max(0, Math.floor(top / XRH) - 10), b = Math.min(vis.length, Math.ceil((top + h) / XRH) + 10);
+      let html = "";
+      for (let k = a; k < b; k++) {
+        const i = vis[k], r = x.rows[i];
+        html += `<div class="xt-row st-${r.st}${t.xrsel === i ? " sel" : ""}" data-i="${i}" style="top:${k * XRH}px" title="${XST[r.st]}">${cell(i, r, "l")}`
+          + `<div class="xt-m">${xdiff(r) ? `<button class="to-r" data-d="lr" title="Copy to right">→</button><button class="to-l" data-d="rl" title="Copy to left">←</button>` : ""}</div>${cell(i, r, "r")}</div>`;
+      }
+      $$(".xt-row", list).forEach((n) => n.remove());
+      sp.insertAdjacentHTML("afterend", html);
+    };
+    const paint = (keepTop) => {
+      t.xtv = xtRows(t);
+      t.xvis = t.xtv;
+      sp.style.height = t.xtv.length * XRH + "px";
+      if (!t.xtv.length) { $$(".xt-row", list).forEach((n) => n.remove()); }
+      draw();
+      if (!keepTop) xtShow(t);
+    };
+    t.xtdraw = draw;
+    t.xpaint = () => { draw(); xtShow(t); };
+    list.onscroll = draw;
+    paint(true);
+    if (t.xtop) list.scrollTop = t.xtop;
+    if (t.xrsel == null) { const first = t.xtv.find((i) => x.rows[i].st !== "same" && x.rows[i].st !== "inner"); if (first != null) { t.xrsel = first; xtShow(t); } }
+    else xtShow(t);
+    draw();
+    $("#xs-q", box).oninput = (e) => { t.xq = e.target.value; paint(true); };
+    $("#xt-exp", box).onclick = () => { t.xfold.clear(); paint(true); };
+    $("#xt-col", box).onclick = () => { x.rows.forEach((r, i) => { if (r.kids && r.d > 0) t.xfold.add(i); }); paint(true); };
+    $("#xt-csv", box).onclick = () => xtCsv(t);
+    list.onclick = (e) => {
+      const f = e.target.closest(".tw[data-f]");
+      if (f) { const i = +f.dataset.f; if (t.xfold.has(i)) t.xfold.delete(i); else t.xfold.add(i); return paint(true); }
+      const r = e.target.closest(".xt-row"); if (!r) return;
+      t.xrsel = +r.dataset.i; t.xtop = list.scrollTop;
+      const bt = e.target.closest(".xt-m button");
+      $$(".xt-row.sel", list).forEach((n) => n.classList.remove("sel")); r.classList.add("sel");
+      ["#fd-cr", "#fd-cl"].forEach((q) => { const b = $(q, el); if (b) b.disabled = x.rows[t.xrsel].st === "same"; });
+      if (bt) return xcopyrow(t, t.xrsel, bt.dataset.d);
+      list.focus();
+    };
+    list.ondblclick = (e) => { const r = e.target.closest(".xt-row"); if (r && !e.target.closest(".xt-m, .tw")) xtShowText(t, +r.dataset.i); };
+    list.oncontextmenu = (e) => {
+      const r = e.target.closest(".xt-row"); if (!r) return;
+      e.preventDefault();
+      const i = +r.dataset.i, row = x.rows[i];
+      t.xrsel = i; draw();
+      menu(e.clientX, e.clientY, [
+        { label: row.st === "ro" ? "Remove from right" : "Copy to right", key: "Alt+→", disabled: row.st === "same", run: () => xcopyrow(t, i, "lr") },
+        { label: row.st === "lo" ? "Remove from left" : "Copy to left", key: "Alt+←", disabled: row.st === "same", run: () => xcopyrow(t, i, "rl") },
+        "-",
+        { label: "Show it in the text", key: "double-click", run: () => xtShowText(t, i) },
+        { label: t.xfold.has(i) ? "Open" : "Close", disabled: !row.kids, run: () => { if (t.xfold.has(i)) t.xfold.delete(i); else t.xfold.add(i); paint(true); } },
+      ]);
+    };
+    if (t.xfocus) { list.focus(); t.xfocus = false; }
+  }
+  /** Scroll the selected row into view (opening the branches above it). */
+  function xtShow(t) {
+    const list = t.el && $("#xt-list", t.el); if (!list || t.xrsel == null) return;
+    const x = t.xtab;
+    let opened = false;
+    for (let k = x.par[t.xrsel]; k >= 0; k = x.par[k]) if (t.xfold.delete(k)) opened = true;
+    if (opened) { t.xtv = t.xvis = xtRows(t); $(".xt-sp", list).style.height = t.xtv.length * XRH + "px"; }
+    const k = t.xtv.indexOf(t.xrsel);
+    if (k >= 0 && (k * XRH < list.scrollTop || (k + 1) * XRH > list.scrollTop + list.clientHeight)) list.scrollTop = Math.max(0, k * XRH - list.clientHeight / 3);
+    t.xtop = list.scrollTop;
+    if (t.xtdraw) t.xtdraw();
+    const p = $("#fd-pos", t.el), x2 = t.xtab, diffs = x2.rows.reduce((n, r) => n + (r.st === "changed" || r.st === "lo" || r.st === "ro" ? 1 : 0), 0);
+    if (p) p.textContent = diffs ? `${diffs} differ` : "no differences";
+    ["#fd-cr", "#fd-cl"].forEach((q) => { const b = $(q, t.el); if (b) b.disabled = x2.rows[t.xrsel].st === "same"; });
+  }
+  /** Arrow keys: one row; F8 / Next: the next row that itself differs (changed, only left, only right). */
+  function xtMove(t, d, diffOnly) {
+    const x = t.xtab; if (!x || x.error) return;
+    if (diffOnly) {
+      let i = t.xrsel == null ? (d > 0 ? -1 : x.rows.length) : t.xrsel;
+      for (i += d; i >= 0 && i < x.rows.length; i += d) {
+        const r = x.rows[i];
+        if (r.st !== "changed" && r.st !== "lo" && r.st !== "ro") continue;
+        if ((r.st === "lo" || r.st === "ro") && x.par[i] >= 0 && x.rows[x.par[i]].st === r.st) continue;   // a whole one-side branch is one difference
+        t.xrsel = i; return xtShow(t);
+      }
+      return;
+    }
+    const vis = t.xtv || [];
+    let k = vis.indexOf(t.xrsel);
+    k = k < 0 ? 0 : Math.max(0, Math.min(vis.length - 1, k + d));
+    t.xrsel = vis[k]; xtShow(t);
+  }
+  async function xtShowText(t, i) {
+    const r = t.xtab && t.xtab.rows[i]; if (!r) return;
+    t.structure = false; t.onlyChanges = false; buildDisp(t);
+    await mount(t, t.el);
+    toLine(t, r.ll != null ? "l" : "r", (r.ll != null ? r.ll : r.rl) - 1);
+  }
+  async function xcopyrow(t, i, dir) {
+    const x = t.xtab;
+    if (i == null || !x || !x.rows[i]) return toast("Select a row first.");
+    const row = x.rows[i];
+    if (row.st === "same") return toast("This row is the same on both sides.");
+    let r;
+    try {
+      r = await api("xmlcopyrow", { a: t.L.lines, b: t.R.lines, index: i, dir, rules: S.rules, expect: { l: row.l, r: row.r } }, { label: "Copying…" });
+    } catch (e) { return fail(e); }
+    if (r.error) { toast(r.error); t.xtab = null; return mount(t, t.el); }
+    snapshot(t);
+    if (r.side === "l") { t.L.lines = r.lines; t.dirtyL = true; } else { t.R.lines = r.lines; t.dirtyR = true; }
+    markDirty(t);
+    t.xfocus = true;
+    const what = (row.l || row.r).split(" = ")[0];
+    toast(`${(dir === "lr" ? (row.st === "ro" ? "Removed from right" : "Copied to right") : (row.st === "lo" ? "Removed from left" : "Copied to left"))}: ${what} - Save ${r.side === "l" ? "left" : "right"} to keep it.`);
+    rediff(t, true);
+  }
+  function xtCsv(t) {
+    const x = t.xtab, path = [];
+    const q = (v) => (v == null ? "" : /[",\n;]/.test(String(v)) ? '"' + String(v).replace(/"/g, '""') + '"' : String(v));
+    const name = (s) => { if (s == null) return ""; const m = s.match(/^(\S+)(?:  (\S+))?/); return m ? (m[2] || m[1]) : s; };
+    const val = (s) => (s == null ? "" : s.includes(" = ") ? s.slice(s.indexOf(" = ") + 3) : "");
+    const lines = ["Status,Path,Element,Left value,Right value,Left line,Right line"];
+    x.rows.forEach((r, i) => {
+      path.length = r.d; path.push(name(r.l != null ? r.l : r.r));
+      if (t.xonly && !xdiff(r)) return;
+      lines.push([XST[r.st], "/" + path.join("/"), (r.l || r.r).split(" ")[0], val(r.l), val(r.r), r.ll, r.rl].map(q).join(","));
+    });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob(["﻿" + lines.join("\r\n")], { type: "text/csv" }));
+    const nm = (p) => String(p || "").split(/[\\/]/).pop().replace(/\.[^.]*$/, "");
+    a.download = `twinspect_${nm(t.L.path)}_vs_${nm(t.R.path)}.csv`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    toast(`Saved ${lines.length - 1} rows as CSV to your downloads.`);
   }
   function xmove(t, d) {
     const vis = t.xvis || [];
@@ -377,7 +604,7 @@ const FileDiff = (() => {
   async function rediff(t, keepHunk) {
     try {
       const d = await api("rediff", { a: t.L.lines, b: t.R.lines, rules: S.rules, name: t.left || t.right }, { quiet: true });
-      t.xml = null;                                   // the structure list is made again from the texts
+      t.xml = null; t.xtab = null;                     // the structure list and table are made again from the texts
       const keep = t.curHunk;
       setDiff(t, d);
       if (keepHunk) t.curHunk = Math.min(keep, t.hunks.length - 1);
@@ -410,6 +637,7 @@ const FileDiff = (() => {
     rediff(t, true);
   }
   function copyAny(t, dir) {
+    if (t.structure && t.isXml && (t.xlay || "table") === "table") return xcopyrow(t, t.xrsel, dir);
     if (t.structure && t.isXml) return xcopy(t, t.xsel, dir);
     if (t.selA != null) return copyRows(t, Math.min(t.selA, t.selB), Math.max(t.selA, t.selB), dir);
     return copyHunk(t, dir);
@@ -591,6 +819,15 @@ const FileDiff = (() => {
     const copyKey = e.altKey || (ctrl && e.shiftKey);                // Alt+→ or Ctrl+Shift+→ as in the folder view
     if (copyKey && e.key === "ArrowRight") { e.preventDefault(); return copyAny(t, "lr"); }
     if (copyKey && e.key === "ArrowLeft") { e.preventDefault(); return copyAny(t, "rl"); }
+    if (t.structure && t.isXml && (t.xlay || "table") === "table") {
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); return xtMove(t, e.key === "ArrowDown" ? 1 : -1, false); }
+      if ((e.key === "ArrowRight" || e.key === "ArrowLeft") && t.xrsel != null && t.xtab.rows[t.xrsel].kids) {
+        e.preventDefault(); if (e.key === "ArrowRight") t.xfold.delete(t.xrsel); else t.xfold.add(t.xrsel);
+        const list = $("#xt-list", t.el); t.xtop = list ? list.scrollTop : 0; return structure(t, t.el);
+      }
+      if (e.key === "Enter" && t.xrsel != null) { e.preventDefault(); return xtShowText(t, t.xrsel); }
+      return;
+    }
     if (t.structure && t.isXml) {
       if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); return xmove(t, e.key === "ArrowDown" ? 1 : -1); }
       if (e.key === "Enter" && t.xsel != null) { e.preventDefault(); return xshow(t, t.xsel); }
@@ -612,5 +849,5 @@ const FileDiff = (() => {
 
   Twin.on("theme", () => { const t = Twin.activeTab(); if (t && t.kind === "file") ruler(t); });
   Twin.VIEWS.file = { mount, unmount, key: keyDown };
-  return { refresh, refreshAll, watch };
+  return { refresh, refreshAll, watch, goto };
 })();

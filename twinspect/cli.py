@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import shutil
 import sys
 
 from . import folders as F
@@ -79,6 +80,22 @@ def cmd_compare(a) -> int:
 
 def cmd_diff(a) -> int:
     rules = _rules(a)
+    if (a.table or a.csv) and xmlcompare.is_xml(a.a) and xmlcompare.is_xml(a.b):
+        try:
+            res = xmlcompare.table_files(a.a, a.b, rules.xml_ignore_attrs)
+        except (xmlcompare.XmlError, OSError) as e:
+            print(f"Error: {e}", file=sys.stderr)
+            return 2
+        if a.csv:
+            with open(a.csv, "w", encoding="utf-8-sig", newline="") as f:
+                f.write(xmlcompare.table_as_csv(res, a.only_diffs))
+            print(f"CSV: {os.path.abspath(a.csv)}")
+        if a.table or not a.csv:
+            sys.stdout.write(xmlcompare.table_as_text(res, a.width or shutil.get_terminal_size((160, 40)).columns,
+                                                      a.only_diffs))
+        return 0 if res["same_content"] else 1
+    if (a.table or a.csv) and not (xmlcompare.is_xml(a.a) and xmlcompare.is_xml(a.b)):
+        print("--table / --csv are for two XML or ARXML files; comparing as text.", file=sys.stderr)
     if rules.xml_smart and xmlcompare.is_xml(a.a) and xmlcompare.is_xml(a.b):
         try:
             res = xmlcompare.compare_files(a.a, a.b, rules.xml_ignore_attrs)
@@ -130,6 +147,13 @@ def main(argv=None) -> int:
         ap.add_argument("a")
         ap.add_argument("b")
         ap.add_argument("-U", "--context", type=int, default=3)
+        ap.add_argument("--table", action="store_true",
+                        help="XML / ARXML: both files side by side, every element on a row (= same, ~ inside differs, "
+                             "! changed, < only left, > only right)")
+        ap.add_argument("--only-diffs", dest="only_diffs", action="store_true",
+                        help="with --table / --csv: only the rows that differ")
+        ap.add_argument("--csv", help="XML / ARXML: write the side-by-side table to this CSV file")
+        ap.add_argument("--width", type=int, default=0, help="with --table: line width (default: the terminal's)")
         _rule_args(ap)
         return cmd_diff(ap.parse_args(argv[1:]))
     ap = argparse.ArgumentParser(prog="twinspect", description=f"{PRODUCT} {FULL} - compare folders and files. "

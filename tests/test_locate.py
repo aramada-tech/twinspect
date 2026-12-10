@@ -60,6 +60,36 @@ class TestLocate(unittest.TestCase):
             self.assertTrue(all(os.path.basename(g) not in ("", ".", "..") for g in got))
         self.assertEqual(LOC.locate("rel_2", "other", self.fp, [self.root], self.home), [])
 
+    def test_ui10_explorer_selection_gives_the_exact_path(self):
+        """UI-10 v2: what is selected in a Windows Explorer window is taken first, even far from any root."""
+        far = os.path.join(self.root, "deep", "a", "b", "c", "rel_2")
+        _mk(far, "a.c", "int a2;")
+        os.makedirs(os.path.join(far, "sub"))
+        ex = {"folders": [os.path.dirname(far)], "selected": [far, os.path.join(self.root, "nothing")]}
+        self.assertEqual(LOC.locate("rel_2", "dir", self.fp, [], self.home, ex=ex), [far])
+        ex = {"folders": [os.path.dirname(far)], "selected": []}       # not selected: an open folder is a root
+        self.assertEqual(LOC.locate("rel_2", "dir", self.fp, [], self.home, ex=ex, deep=False), [far])
+        self.assertEqual(LOC.locate("rel_2", "file", {}, [], self.home, ex={"folders": [], "selected": [far]},
+                                    deep=False), [])              # a folder is not taken for a file
+
+    def test_ui10_explorer_answer_is_read_safely(self):
+        self.assertEqual(LOC.explorer(lambda s: '[{"folder":"C:\\\\w","selected":["C:\\\\w\\\\x"]},{"folder":"::{20D04FE0}"}]'),
+                         {"folders": ["C:\\w"], "selected": ["C:\\w\\x"]})
+        self.assertEqual(LOC.explorer(lambda s: '{"folder":"D:\\\\p","selected":"D:\\\\p\\\\f"}'),
+                         {"folders": ["D:\\p"], "selected": ["D:\\p\\f"]})
+        for bad in ("", "not json", "42", "[1, null]"):
+            self.assertEqual(LOC.explorer(lambda s, b=bad: b), {"folders": [], "selected": []})
+        self.assertIn("SelectedItems", LOC._EXPLORER_PS)
+
+    def test_ui10_deeper_look_finds_a_folder_further_down(self):
+        far = os.path.join(self.root, "work", "x", "y", "rel_9")
+        _mk(far, "a.c", "int a2;")
+        fp = {"children": [{"name": "a.c", "dir": False, "size": 7}], "count": 1}
+        near = [os.path.join(self.root, "work", "rel_1")]
+        none = {"folders": [], "selected": []}
+        self.assertEqual(LOC.locate("rel_9", "dir", fp, near, self.home, ex=none, deep=False), [])
+        self.assertEqual(LOC.locate("rel_9", "dir", fp, near, self.home, ex=none), [far])
+
 
 if __name__ == "__main__":
     unittest.main()

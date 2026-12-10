@@ -250,10 +250,12 @@ const Twin = (() => {
     await Folders.compare(l, r);
   }
   const fileTitle = (l, r) => baseName(l) === baseName(r) || !baseName(r) ? baseName(l) : baseName(l) + " ↔ " + baseName(r);
-  function openFiles(l, r, title) {
+  function openFiles(l, r, title, extra) {
     const name = (p) => (p || "").split(/[\\/]/).pop();
     const id = "f:" + l + "|" + r;
-    addTab({ id, kind: "file", title: title || (name(l) === name(r) || !name(r) ? name(l) : name(l) + " ↔ " + name(r)) || name(r), tip: l + "\n" + r, left: l, right: r });
+    const have = S.tabs.find((t) => t.id === id);
+    if (have && extra && extra.goto) { have.goto = extra.goto; have.find = extra.find; if (have.loaded) { activate(id); return FileDiff.goto(have); } }
+    addTab(Object.assign({ id, kind: "file", title: title || (name(l) === name(r) || !name(r) ? name(l) : name(l) + " ↔ " + name(r)) || name(r), tip: l + "\n" + r, left: l, right: r }, extra || {}));
   }
 
   async function browse(side) {
@@ -447,6 +449,7 @@ const Twin = (() => {
         { label: "Clear the selection", disabled: !inFolders, run: () => Folders.selectWhere(() => false) }];
       case "search": return [
         { label: "Find a name", key: "Ctrl+F", disabled: !inFolders, run: () => Folders.find() },
+        { label: "Find text inside the files…", key: "Ctrl+Shift+F", disabled: !inFolders, run: () => Folders.findText() },
         { label: "Next difference", key: "F8", disabled: !inFile, run: fileKey("F8") },
         { label: "Previous difference", key: "Shift+F8", disabled: !inFile, run: fileKey("F8", { shiftKey: true }) }];
       case "view": return [

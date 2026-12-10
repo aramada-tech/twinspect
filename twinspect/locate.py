@@ -8,10 +8,61 @@ fingerprint - never by name alone. Bounded: a few hundred folders are listed at 
 """
 from __future__ import annotations
 
+import base64
+import json
 import os
+import subprocess
+import time
 
 MAX_LISTED = 400          # folders listed while looking, at most
 NEAR_LEVELS = 2           # how far above a folder on screen to look
+DEEP_LISTED = 6000        # folders listed by the deeper look, at most
+DEEP_SECONDS = 4.0
+DEEP_LEVELS = 4
+
+# The folders open in Windows Explorer and the items selected in them: what is dragged from Explorer is selected
+# there, so this is nearly always the exact path. Read through the Shell.Application COM object; nothing is changed.
+_EXPLORER_PS = r"""
+[Console]::OutputEncoding = [Text.Encoding]::UTF8
+$o = @()
+foreach ($w in (New-Object -ComObject Shell.Application).Windows()) {
+  try {
+    $d = $w.Document
+    $o += [pscustomobject]@{ folder = [string]$d.Folder.Self.Path; selected = @($d.SelectedItems() | ForEach-Object { [string]$_.Path }) }
+  } catch {}
+}
+ConvertTo-Json -InputObject @($o) -Compress -Depth 3
+"""
+
+
+def explorer(run=None) -> dict:
+    """{"folders": [...], "selected": [...]} from the open Explorer windows (Windows only; empty elsewhere or on
+    any failure). `run` replaces the PowerShell call in tests: run(script) -> its standard output."""
+    if run is None:
+        if os.name != "nt":
+            return {"folders": [], "selected": []}
+
+        def run(script):
+            enc = base64.b64encode(script.encode("utf-16-le")).decode("ascii")
+            r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-EncodedCommand", enc],
+                               capture_output=True, timeout=8, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            return r.stdout.decode("utf-8", "replace")
+    try:
+        data = json.loads((run(_EXPLORER_PS) or "").strip() or "[]")
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return {"folders": [], "selected": []}
+    if isinstance(data, dict):
+        data = [data]
+    folders, selected = [], []
+    for w in data if isinstance(data, list) else []:
+        if not isinstance(w, dict):
+            continue
+        f = w.get("folder")
+        if isinstance(f, str) and f and not f.startswith("::"):
+            folders.append(f)
+        sel = w.get("selected") or []
+        selected += [s for s in (sel if isinstance(sel, list) else [sel]) if isinstance(s, str) and s and not s.startswith("::")]
+    return {"folders": folders, "selected": selected}
 
 
 def _parents(p: str, levels: int) -> list[str]:
@@ -79,11 +130,23 @@ def matches(path: str, kind: str, fp: dict) -> bool:
     return True
 
 
-def locate(name: str, kind: str, fp: dict, near: list[str], home: str | None = None) -> list[str]:
-    """Every place named `name` that holds what was dropped: directly in a root, or one folder down."""
+def locate(name: str, kind: str, fp: dict, near: list[str], home: str | None = None, ex: dict | None = None,
+           deep: bool = True) -> list[str]:
+    """Every place named `name` that holds what was dropped. First the items selected in Windows Explorer (what
+    is dragged from there is selected), then the roots and one folder down - the folders open in Explorer first
+    - and last, when nothing is found, a deeper look under the same roots, bounded by count and time."""
     name = os.path.basename(str(name or "").strip().rstrip("/\\"))
     if not name or name in (".", "..") or kind not in ("dir", "file"):
         return []
+    ex = explorer() if ex is None else ex
+    want_dir = kind == "dir"
+    picked = [os.path.abspath(p) for p in ex.get("selected") or []
+              if os.path.basename(p.rstrip("/\\")).lower() == name.lower() and os.path.isdir(p) == want_dir
+              and (os.path.isfile(p) or want_dir)]
+    if picked:
+        good = [p for p in picked if matches(p, kind, fp)]
+        return good or picked                      # selected and named so: the contents may have changed since
+    near = list(ex.get("folders") or []) + list(near)
     found, listed, seen = [], 0, set()
 
     def consider(p):
@@ -104,4 +167,23 @@ def locate(name: str, kind: str, fp: dict, near: list[str], home: str | None = N
         for s in subs[: MAX_LISTED - listed]:
             listed += 1
             consider(os.path.join(s, name))
+    if found or not deep:
+        return found
+    t0, listed = time.monotonic(), 0
+    queue = [(r, 0) for r in roots(near, home)]
+    while queue and listed < DEEP_LISTED and time.monotonic() - t0 < DEEP_SECONDS:
+        d, lev = queue.pop(0)
+        try:
+            ents = [e for e in os.scandir(d) if e.is_dir(follow_symlinks=False) and not e.name.startswith((".", "$"))
+                    and e.name not in ("node_modules", "Windows", "Program Files", "Program Files (x86)", "AppData")]
+        except OSError:
+            continue
+        listed += 1
+        for e in ents:
+            if e.name.lower() == name.lower() and want_dir:
+                consider(e.path)
+            if lev + 1 < DEEP_LEVELS:
+                queue.append((e.path, lev + 1))
+        if not want_dir:
+            consider(os.path.join(d, name))
     return found

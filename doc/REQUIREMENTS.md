@@ -7,19 +7,20 @@ that no test proves.
 
 Rows marked *browser* are proved by the browser run on the made-up demo (`demo/make_demo.py`), not by the gate.
 
-**Total: 53 requirements.**
+**Total: 57 requirements.**
 
 | Area | Count |
 |---|---|
 | Folder compare (CMP) | 12 |
 | File compare (DIF) | 7 |
-| XML compare (XML) | 6 |
+| XML compare (XML) | 9 |
+| Search (SRCH) | 1 |
 | File operations (OPS) | 7 |
 | Window (UI) | 15 |
 | Security (SEC) | 2 |
 | Command line (CLI) | 3 |
 | Report (RPT) | 1 |
-| **Total** | **53** |
+| **Total** | **57** |
 
 ## Folder compare
 
@@ -60,6 +61,15 @@ Rows marked *browser* are proved by the browser run on the made-up demo (`demo/m
 | XML-04 | v1 | *browser* The file view of two XML files SHALL open on Structure (switchable to Text): the changes grouped by path, filtered by kind and by text; a click SHALL show that line in the text compare. The rules dialog SHALL switch the structure compare and edit the ignored attributes. | Proposed; awaiting confirmation. |
 | XML-05 | v1 | One structure change SHALL be copyable either way in the text, the rest of the file untouched: a changed value or element replaces the target element (indented like the target); an element on the source side only is inserted after the nearest matched sibling, else first in its parent (an empty `<X/>` parent is opened); an element on the target side only is removed; an attribute is set, added or removed in the target's start tag. A copy whose list is out of date, or between different root elements, SHALL be refused. | Proposed; awaiting confirmation. |
 | XML-06 | v1 | *browser* In Structure, a click SHALL select a change (the first is selected at start), ↑/↓ and Prev / Next move, Enter or double-click shows it in the text. → / ← on the row, the toolbar, Alt+→ / Alt+← and right-click copy it, named by what they do ("Copy to right", "Remove from left" ...); the list refreshes with the next change in its place. Undo and Save as in the text view. | Proposed; awaiting confirmation. |
+| XML-07 | v1 | Two XML files SHALL be shown side by side as a table: every element on its own row (its tag, SHORT-NAME, attributes and value, the SHORT-NAME on its element's row), indented as in the file, the left and right element of one match on the same row whatever their order in the files, and a row on one side only left empty on the other. Each row SHALL say same, changed (its own value or attributes), something inside differs, only left or only right. Copying a row SHALL copy the element with everything inside it (or remove it from the side where it is alone); a copy of a same row or of an out-of-date table SHALL be refused. | Proposed; awaiting confirmation. |
+| XML-08 | v1 | *browser* Structure SHALL open side by side (XML-07), the change list kept as Changes. Only changes SHALL switch between all rows and only the rows that differ with the rows above them; elements SHALL fold and unfold (Expand all / Collapse all, ← / →); a filter SHALL keep matching rows with the rows above and inside them; F8 / Next SHALL go to the next difference; → / ← on a row, Alt+→ / Alt+← and right-click copy; double-click shows the element in the text; Save as CSV SHALL save status, path, element, left and right value and lines of the rows shown. | Proposed; awaiting confirmation. |
+| XML-09 | v1 | `twinspect diff A B --table` SHALL print two XML / ARXML files side by side as in XML-07 (left, a mark - `=` same, `~` something inside differs, `!` changed, `<` only left, `>` only right - and right, indented, cut to the line width, `--width` to set it) and a count line; `--csv FILE` SHALL write the table as CSV (status, path, element, left and right value, lines; Excel opens it); `--only-diffs` SHALL keep only the rows that differ. Exit code 0 same, 1 different, 2 error. | Proposed; awaiting confirmation. |
+
+## Search
+
+| ID | Ver | Requirement | Status |
+|---|---|---|---|
+| SRCH-01 | v1 | In a folder comparison, Text inside (beside the name search, Search menu, Ctrl+Shift+F) SHALL look for a text in every file of the comparison on both sides and show only the files that hold it, with the folders above them and on each side the number of lines that hold it (0 on a side without it). Binary files and files over 32 MB SHALL be left out and counted; only files inside the two compared folders SHALL be read. Double-click SHALL open the pair at the first line that holds it. Esc or Names SHALL end the search. | Proposed; awaiting confirmation. |
 
 ## File operations
 
@@ -86,7 +96,7 @@ Rows marked *browser* are proved by the browser run on the made-up demo (`demo/m
 | UI-07 | v1 | *browser* The file view SHALL colour C / C++, Python, JavaScript / JSON, CSS and HTML / XML, show an overview ruler of the changes, copy one change or all changes across, edit, insert and delete lines with undo, show only the changes with 3 lines around them, and save each side. Light and dark themes; Enter / Esc in every dialog. | Proposed; awaiting confirmation. |
 | UI-08 | v1 | *browser* In the folder view, dragging the selection (or the row under the mouse) from one side onto the other SHALL copy it there through the same confirmation as Copy, with the History undo. While dragging, the target side SHALL be marked and a label SHALL name the items and say where they go; a drop on the own side or Esc SHALL do nothing. | Proposed; awaiting confirmation. |
 | UI-09 | v1 | *browser* After a compare of a new folder pair, every folder SHALL start closed: only the top level is shown; a folder opens on a click, Enter or Expand all. A search shows the matches inside closed folders. Recomparing the same pair SHALL keep the folders the user opened. | Proposed; awaiting confirmation. |
-| UI-10 | v1 | A folder or file dragged from the file manager onto the window SHALL fill the side it is dropped on (left or right half; two at once fill both) and compare when both sides are set. As a window is told only the name and contents of what is dropped, the place SHALL be found by name near the folders on screen, the recent and saved comparisons and the home folder, and kept only when its contents match (folder: entry names, file sizes, number of entries; file: size and time); several matches SHALL be offered to choose from; none SHALL say so and point to paste, Browse… or dropping on Twinspect's icon (two folders dropped on Twinspect.bat / the exe open compared). | Proposed; awaiting confirmation. |
+| UI-10 | v2 | A folder or file dragged from the file manager onto the window SHALL fill the side it is dropped on (left or right half; two at once fill both) and compare when both sides are set. As a window is told only the name and contents of what is dropped, the place SHALL be taken first from the items selected in an open Windows Explorer window (what is dragged from there is selected) when one has that name and kind, else found by name in the folders open in Explorer, near the folders on screen, the recent and saved comparisons and the home folder, and kept only when its contents match - and when none is found there, by a deeper look under the same places, bounded by number of folders and time, (folder: entry names, file sizes, number of entries; file: size and time); several matches SHALL be offered to choose from; none SHALL say so and point to paste, Browse… or dropping on Twinspect's icon (two folders dropped on Twinspect.bat / the exe open compared). | Proposed; awaiting confirmation. |
 | UI-11 | v1 | Each file open in a tab SHALL be watched (every 2 s and when the window gets the focus): a side changed or deleted elsewhere SHALL be read again when it holds no unsaved edit, keeping the place in the file (a tab not shown is read when opened); a side with an unsaved edit SHALL get a bar to reload from disk or keep the edit. F5 / ⟳ SHALL read the open file tab again (folders: compare again); Ctrl+F5 SHALL refresh everything - the folders and every file tab, tabs with unsaved edits kept and counted. | Proposed; awaiting confirmation. |
 | UI-12 | v1 | *browser* In the folder view a folder's icon SHALL be filled in its status colour, as its name: red when anything inside differs (a file different, or on one side only), purple when the folder is on one side only (an item on one side only - file or folder, name and icon - is purple), the minor colour when only minor changes are inside; an identical folder's icon stays grey. | Proposed; awaiting confirmation. |
 | UI-13 | v1 | *browser* The folder view's toolbar SHALL be buttons with a picture over a label: All, Diffs (a dropdown with every filter), Same, the view (a dropdown: Always show folders; Compare files and folder structure; Only compare files; Ignore folder structure), Minor (minor differences count as identical, on / off), Rules, Copy → / ← Copy, Delete, Expand, Collapse, Select (a dropdown: all shown, the differences, the orphans, left only, right only, newer on either side, clear), Files (open the selected pair), Refresh, Swap, Report. The active filter and view SHALL show as pressed. Always show folders SHALL keep folders on both sides shown under any filter. | Proposed; awaiting confirmation. |

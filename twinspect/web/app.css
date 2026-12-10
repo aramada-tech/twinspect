@@ -291,3 +291,31 @@ main#view { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 #b-newsess { font-size: 16px; line-height: 1; padding: 2px 9px; }
 .subtabs { flex: none; padding: 3px 12px; background: var(--panel); border-bottom: 1px solid var(--line); }
 .subtabs[hidden] { display: none; }
+
+/* XML side by side (XML-07) */
+.xt-list { flex: 1; min-height: 0; overflow: auto; position: relative; outline: none; }
+.xt-sp { width: 1px; }
+.xt-row { position: absolute; left: 0; right: 0; height: 22px; display: grid; grid-template-columns: 1fr 52px 1fr; font: 12px/22px var(--code); cursor: default; }
+.xt-c { display: flex; overflow: hidden; white-space: pre; min-width: 0; }
+.xt-c .no { flex: none; width: 52px; padding-right: 8px; text-align: right; color: var(--mut); background: var(--panel); border-right: 1px solid var(--line); user-select: none; }
+.xt-c .tx { overflow: hidden; text-overflow: ellipsis; }
+.xt-c.none { background: repeating-linear-gradient(135deg, transparent 0 6px, var(--panel2) 6px 8px); }
+.xt-c .tw { display: inline-block; width: 14px; color: var(--mut); cursor: pointer; }
+.xt-c .tg { color: var(--mut); } .xt-c .at { color: var(--mut); font-style: italic; } .xt-c .eq { color: var(--mut); }
+.xt-m { display: flex; gap: 2px; justify-content: center; align-items: center; border-left: 1px solid var(--line); border-right: 1px solid var(--line); background: var(--panel2); }
+.xt-m button { visibility: hidden; padding: 0 5px; height: 18px; line-height: 16px; font-size: 11px; font-weight: 700; }
+.xt-m button.to-r { color: var(--left); } .xt-m button.to-l { color: var(--right); }
+.xt-row:hover .xt-m button, .xt-row.sel .xt-m button { visibility: visible; }
+.xt-row.st-same .xt-m button { display: none; }
+.xt-row.st-changed .xt-c:not(.none) { background: var(--row-chg); }
+.xt-row.st-changed .vl { color: var(--diff); font-weight: 600; }
+.xt-row.st-inner .tx b { color: var(--diff); }
+.xt-row.st-lo .xt-c.l, .xt-row.st-ro .xt-c.r { background: var(--row-ins); color: var(--orph); }
+.xt-row:hover .xt-c:not(.none) { box-shadow: inset 0 0 0 999px var(--hover); }
+.xt-row.sel .xt-c:not(.none), .xt-row.sel .xt-m { box-shadow: inset 0 0 0 999px var(--sel); }
+
+/* text inside the files (SRCH-01) */
+.fl-mode button { padding: 3px 9px; font-size: 12px; }
+.fl-hits { font-size: 12px; color: var(--acc); white-space: nowrap; }
+.frow .nm .hit { margin-left: 8px; padding: 0 6px; border-radius: 9px; font-size: 11px; line-height: 16px; background: var(--acc); color: #fff; flex: none; }
+.frow .nm .hit.none { background: var(--panel2); color: var(--mut); }

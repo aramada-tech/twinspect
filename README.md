@@ -9,49 +9,110 @@ replaced, so it can be undone.
 It runs as a desktop window (Edge or Chrome in app mode) on top of a small local Python server. Nothing needs
 installing besides Python 3.9+, and nothing leaves the machine.
 
+![Folder compare](doc/images/folders.png)
+
+## Why Twinspect
+
+| | |
+|---|---|
+| **Fast on big trees** | Only the rows on screen are drawn; content is compared byte by byte, or by size and time. |
+| **Understands XML and ARXML** | Containers are matched by name, not by line: moving or re-indenting is no change. |
+| **Safe** | Every copy, delete and save goes to a backup first; History ▸ Undo puts it back. |
+| **Several comparisons at once** | Sessions as tabs, each folders or files, each with its own open files. |
+| **Scriptable** | The same engine on the command line, with exit codes, HTML reports, JSON and CSV. |
+| **Private** | Runs on your PC only (127.0.0.1); no account, no network, no telemetry. |
+
+![A comparison in five steps](doc/images/workflow.svg)
+
+![Reading the screen](doc/images/legend.svg)
+
 ## Features
 
-- **Folder compare.** Both trees appear in one aligned grid with size, modified time and a marked newer side.
-  - Colours show **different**, **left only**, **right only** and **minor** files. Minor means the files differ only by
-    line endings or whitespace.
-  - Big trees stay fast because only the rows on screen are drawn.
-- **Sessions.** Several comparisons side by side, each folders or files; a file opened from a folder comparison
-  opens inside it. A menu bar (Session, Actions, Edit, Search, View, Tools, Help) besides the toolbar.
-- **Toolbar with pictures.** All, Diffs ▾, Same, the view ▾, Minor, Rules, Copy, Delete, Expand, Collapse, Select ▾,
-  Files, Refresh, Swap, Report. Folders with differences are red; items on one side only are purple.
-- **Filters (Diffs ▾).** All, Differences, Both sides only (no orphans), Differences on both sides only, Identical,
-  One side only, Left newer, Right newer, Left newer and left only, Right newer and right only, Left only, Right
-  only. A name search is also available.
-- **Views.** Compare files and folder structure; Only compare files (folders without files are left out); Ignore
-  folder structure (pairs files by name wherever they sit); Always show folders.
-- **Rules.**
-  - Content compare (byte by byte) or a quick compare by size and time.
-  - Ignore line endings, trailing spaces, space changes, all spaces, case, blank lines or comments in C-style
-    code (`/* */` and `//` in .c, .h, .cpp, .java, .js …).
-  - Exclude patterns (`.git`, `__pycache__`, `*.pyc` … by default) and include patterns (`*.c`, `*.h`, `*.py`).
-- **XML and ARXML by structure.** Elements are matched by SHORT-NAME, definition reference, name or id, so moved
-  containers, reordered lists and re-indented files are no change. The file view lists changed values and added or
-  removed elements by path (`/Package/Module/Container`), with a filter; a click shows the line in the text.
-  UUID attributes are ignored by default. **→ / ←** on each change copies a value, inserts or removes a whole
-  container, or sets an attribute in the other file (also Alt+→ / Alt+←).
-- **File compare.**
-  - Shows lines side by side with the changed characters marked.
-  - Colours C / C++, Python, JavaScript / JSON, CSS and HTML / XML.
-  - Has an overview ruler of all changes, next / previous change, and an "only the changes" view.
-- **Merge and edit.**
-  - Copy the selected lines (click, Shift+click), one change or all changes across; edit, insert or delete lines.
-  - Undo inside the tab.
-  - Save keeps each file's encoding, line endings and final newline, and refuses a file that changed on disk in the
-    meantime.
-- **Copy and delete with a safety net.** Copy across (button, Ctrl+Shift+→ / ←, or drag onto the other side) after one confirmation. Deleted items go to a backup.
-  **History ▸ Undo** (or Ctrl+Z) puts things back.
-- **Drop folders to compare.** Drag a folder or file from the file manager onto the left or right half of the window (two at once fill both sides), or drop two folders on the Twinspect icon. A window is told only the name and contents of what is dropped, so Twinspect finds it near the folders you compare and checks its contents match.
-- **Saved sessions.** Save the folder pairs you use often; recent pairs are one click away.
-- **Report.** One HTML page with the counts, the entries and, optionally, the changed lines. You can mail it or
-  attach it to a review.
-- **Command line for scripts and CI.** `twinspect compare` and `twinspect diff` return exit codes:
-  0 = identical, 1 = differences, 2 = error.
-- Light and dark themes, keyboard first (F1 lists the keys), and it works offline.
+### Folder compare
+
+- Both trees in one aligned grid with size, modified time and the newer side marked.
+- Folders with a difference inside are red; items on one side only are purple; minor differences (only in what the
+  rules ignore) are grey. Folders open closed; Expand / Collapse all.
+- **Toolbar:** All, Diffs ▾, Same, the view ▾, Minor, Rules, Copy, Delete, Expand, Collapse, Select ▾, Files,
+  Refresh, Swap, Report. **Menu bar:** Session, Actions, Edit, Search, View, Tools, Help.
+- **Filters (Diffs ▾):** Differences, Both sides only (no orphans), Differences on both sides only, Identical, One
+  side only, Left / right newer, Left / right newer and only, Left only, Right only.
+- **Views:** compare files and folder structure; only compare files (folders without files are left out); ignore
+  folder structure (pair files by name wherever they sit); always show folders.
+- **Copy and delete with a safety net.** Copy across with a button, Ctrl+Shift+→ / ←, or by dragging onto the other
+  side, after one confirmation. Deleted items go to a backup. **History ▸ Undo** (Ctrl+Z) puts things back.
+
+### Search
+
+![Text inside the files](doc/images/search.png)
+
+- **Names** - filter the tree by file or folder name as you type (Ctrl+F).
+- **Text inside** - find a text in every file on both sides (Ctrl+Shift+F). Only the files that hold it stay, with
+  the number of matching lines on each side; double-click opens the pair at the first hit. Binary files and files
+  over 32 MB are left out.
+
+### File compare
+
+![File compare](doc/images/file.png)
+
+- Lines side by side with the changed characters marked; colours for C / C++, Python, JavaScript / JSON, CSS and
+  HTML / XML.
+- Overview ruler, next / previous change (F8), "only the changes" view.
+- **Merge and edit:** copy the selected lines, one change or all changes across; edit, insert or delete lines; undo
+  inside the tab. Save keeps each file's encoding, line endings and final newline, and refuses a file that changed
+  on disk in the meantime.
+- **Watches the files:** a file changed by another program is noticed while its tab is open - reload it or keep
+  yours. F5 reloads a tab, Ctrl+F5 refreshes everything.
+
+### XML and ARXML side by side
+
+![XML side by side](doc/images/xml_side_by_side.png)
+
+- Every container, parameter and value on its own row, indented as in the file; the left and right element of one
+  container on the **same row**, matched by SHORT-NAME, definition reference, name or id - whatever their order.
+- **Only changes** switches between all rows and only the rows that differ (with the containers above them).
+- Fold and unfold containers; filter by name or value; F8 jumps to the next difference.
+- **→ / ←** copies a whole container (or a value) into the other file, or removes one that exists on one side only.
+- **Save as CSV** - the table for Excel: status, path, element, left value, right value, lines.
+- **Changes** - the same differences as a list grouped by path. **Text** - the plain line compare.
+- UUID attributes are ignored by default.
+
+### Sessions
+
+![Sessions and menu bar](doc/images/sessions_menu.png)
+
+- Several comparisons as tabs. Each is a folder or a file compare with its own paths, filters, view and open files;
+  a file opened from a folder comparison opens inside it.
+- **+** or Session ▸ New folder compare / New file compare. Save the pairs you use often; recent pairs are one click
+  away.
+
+### Drop to compare
+
+- Drag a folder or file from Explorer onto the left or right half of the window (two at once fill both sides), or
+  drop two folders on the Twinspect icon.
+- A window is told only the name of what is dropped, never its path. Twinspect takes it from the Explorer window it
+  was dragged from, or finds it near the folders you compare and checks its contents match.
+
+### Rules
+
+- Content compare (byte by byte) or a quick compare by size and time.
+- Ignore line endings, trailing spaces, space changes, all spaces, case, blank lines, or comments in C-style code
+  (`/* */` and `//` in .c, .h, .cpp, .java, .js …).
+- Exclude patterns (`.git`, `__pycache__`, `*.pyc` … by default) and include patterns (`*.c`, `*.h`, `*.py`).
+
+### Report
+
+One HTML page with the counts, the entries and, optionally, the changed lines - to mail or attach to a review.
+
+### Light and dark
+
+![Dark theme](doc/images/dark.png)
+
+Keyboard first (F1 lists the keys) and it works offline.
+
+## How it works
+
+![How Twinspect works](doc/images/how_it_works.svg)
 
 ## Start
 
@@ -65,12 +126,27 @@ Without a Chromium browser, the window opens in the default browser.
 ## Command line
 
 ```
-python -m twinspect compare LEFT RIGHT [--filter diffs] [--method content|quick] [--flat]
+python -m twinspect compare LEFT RIGHT [--filter diffs] [--method content|quick] [--flat] [--files-only]
                                         [--exclude PAT ...] [--include PAT ...] [--ignore-space-change] [--ignore-comments]
                                         [--xml-as-text] [--xml-ignore-attr NAME ...]
                                         [--report out.html] [--json]
 python -m twinspect diff FILE_A FILE_B [-U 3] [--ignore-all-space] ...
+python -m twinspect diff A.arxml B.arxml --table [--only-diffs] [--width 160] [--csv out.csv]
 ```
+
+Exit codes: 0 = identical, 1 = differences, 2 = error - so a script or a CI job can stop on a difference.
+
+`--table` prints both XML files side by side:
+
+```
+   15                   VALUE = 10                                       !    24                   VALUE = 12
+   17                 ECUC-TEXTUAL-PARAM-VALUE                           <
+                                                                         >    28             ECUC-CONTAINER-VALUE  Delta
+   23             ECUC-CONTAINER-VALUE  Beta                             =    10             ECUC-CONTAINER-VALUE  Beta
+-- 1 changed, 4 only left, 1 only right, 6 same
+```
+
+(`=` same, `~` something inside differs, `!` changed, `<` only left, `>` only right.)
 
 ## One file for colleagues without Python
 
@@ -91,9 +167,11 @@ python scripts/gate.py          all tests + every requirement in doc/REQUIREMENT
 python demo/make_demo.py        a made-up pair of projects (C, Python, HTML) to try it on
 ```
 
-The engine is in `twinspect/`: `folders.py`, `textdiff.py`, `ops.py`, `rules.py`, `textio.py`, `report.py` and
-`sessions.py`. It returns plain dicts. The window (`server.py`, `web/`) and the command line (`cli.py`) are thin
-layers over it. Standard library only; no build step for the page.
+The engine is in `twinspect/`: `folders.py`, `textdiff.py`, `xmlcompare.py`, `grep.py`, `ops.py`, `rules.py`,
+`textio.py`, `locate.py`, `report.py` and `sessions.py`. It returns plain dicts. The window (`server.py`, `web/`) and
+the command line (`cli.py`) are thin layers over it. Standard library only; no build step for the page.
+
+The screenshots are of the made-up demo.
 
 ## Licence
 

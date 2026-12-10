@@ -1,5 +1,22 @@
 # Developer changelog (why)
 
+## 0.1.0.004 - 2026-12-10
+
+- Asked to see all the containers of two XML files as text, left and right, like a table / CSV, with only
+  the differences or all. xmlcompare.table walks both trees with the same matching as compare() (`_match`), puts a
+  right-only element after the row of its nearest matched sibling, and keeps a ref per row; copy_row reuses the
+  element copy (_replace / _insert / _remove). The page draws only the rows in view (22 px each), so a big ARXML
+  stays quick. XML-07, XML-08 proposed.
+- Asked: the table on the command line too (XML-09: --table, --csv, --only-diffs; marks in plain ASCII for CMD).
+- Asked: search while in folders. A name search was there; added Text inside (SRCH-01, twinspect/grep.py, route
+  grep): the page sends the file pairs it has, the server reads each once (binary / >32 MB left out, 30 s, 50000
+  files), only paths inside the two roots (an attack test caught `../` before the check was added).
+- Reported: drag and drop gave an error on Windows (the "could not find" message: the dropped folder was not near
+  the folders in use). UI-10 v2: the open Explorer windows are asked through Shell.Application (PowerShell,
+  -EncodedCommand, no window, 8 s) for their folders and selected items - the dragged item is the selected one -
+  then a deeper look (4 levels, 6000 folders, 4 s). Not tried on Windows yet: the PowerShell answer is parsed by
+  tests with made-up output only.
+
 ## 0.1.0.003 - 2026-12-10
 
 - Asked: folders start collapsed. A fresh compare no longer opens every folder (it opened up to 400); recompare of the

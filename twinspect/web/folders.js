@@ -54,17 +54,38 @@ const Folders = (() => {
       default: return true;
     }
   }
+  /** Text inside the files (SRCH-01): every file pair of the result is searched on the server. */
+  async function grep(text) {
+    text = String(text || "");
+    if (!text.trim()) { F.grep = { text: "" }; return rebuild(); }
+    const files = [];
+    const walk = (n) => { for (const c of n.children || []) { if (c.kind === "file") files.push(c); else walk(c); } };
+    walk(F.res.root);
+    const st = F;
+    let r;
+    try { r = await api("grep", { left: F.res.left, right: F.res.right, text, case: false, pairs: files.map((n) => [n.l ? n.l.rel : null, n.r ? n.r.rel : null]) }, { label: "Searching " + files.length + " file(s) for “" + text + "”…" }); }
+    catch (e) { return fail(e); }
+    if (st !== F) return;
+    if (r.error) return toast(r.error, true);
+    const hits = new Map();
+    Object.entries(r.hits).forEach(([i, h]) => hits.set(files[+i].id, h));
+    F.grep = { text, done: text, hits, res: r, count: hits.size };
+    F.cur = -1;
+    if (F.el) mount(null, F.el);
+    toast(hits.size ? `“${text}” is in ${hits.size} file(s) (${r.files} read in ${r.took}s${r.skipped ? ", " + r.skipped + " binary or too big" : ""}). Double-click one to open it at the first hit.` : `“${text}” is in none of the ${r.files} file(s).`);
+  }
   function computeVis() {
     F.vis = new Map();
-    const q = S.search.toLowerCase();
+    const q = F.grep ? "" : S.search.toLowerCase();
+    const gh = F.grep && F.grep.hits;
     const walk = (n) => {
       let v;
-      if (n.kind === "file") v = fileMatch(n, S.filter) && (!q || n.name.toLowerCase().includes(q));
+      if (n.kind === "file") v = (gh ? gh.has(n.id) : fileMatch(n, S.filter)) && (!q || n.name.toLowerCase().includes(q));
       else {
         v = false;
         for (const c of n.children || []) if (walk(c)) v = true;
-        if (!v && S.alwaysFolders && !q && n.l && n.r) v = true;              // Always show folders (UI-13)
-        if (!v && !(n.children || []).length && (n.status === "left_only" || n.status === "right_only"))
+        if (!v && S.alwaysFolders && !q && !gh && n.l && n.r) v = true;              // Always show folders (UI-13)
+        if (!v && !gh && !(n.children || []).length && (n.status === "left_only" || n.status === "right_only"))
           v = fileMatch(n, S.filter) && (!q || n.name.toLowerCase().includes(q));
       }
       F.vis.set(n.id, v); return v;
@@ -77,7 +98,7 @@ const Folders = (() => {
       for (const c of n.children || []) {
         if (!F.vis.get(c.id)) continue;
         out.push({ n: c, d: depth });
-        if (c.kind === "dir" && (F.open.has(key(c)) || S.search)) walk(c, depth + 1);
+        if (c.kind === "dir" && (F.open.has(key(c)) || S.search || (F.grep && F.grep.hits))) walk(c, depth + 1);
       }
     };
     if (F.res) walk(F.res.root, 0);
@@ -113,7 +134,9 @@ const Folders = (() => {
       <button class="tb" id="tb-swap" title="Swap left and right">${IC.swap}<span>Swap</span></button>
       <button class="tb" id="tb-rep" title="Save an HTML report of this comparison">${IC.report}<span>Report</span></button>
       <div class="grow"></div>
-      <input id="fl-find" class="search" placeholder="Find a name (Ctrl+F)" value="${esc(S.search)}">
+      <div class="seg fl-mode"><button id="fl-names" class="${F.grep ? "" : "on"}" title="Find by file or folder name, as you type">Names</button><button id="fl-text" class="${F.grep ? "on" : ""}" title="Find a text inside the files, on both sides (Enter to search)">Text inside</button></div>
+      <input id="fl-find" class="search" placeholder="${F.grep ? "Text inside the files - Enter" : "Find a name (Ctrl+F)"}" value="${esc(F.grep ? F.grep.text : S.search)}">
+      ${F.grep && F.grep.hits ? `<span class="fl-hits" title="Files that hold the text">${F.grep.count} file(s)${F.grep.res.truncated ? "+" : ""}</span><button class="ghost icon" id="fl-gx" title="Clear the text search (Esc)">✕</button>` : ""}
     </div>
     <div class="fgrid">
       <div class="fhead"><div class="l">${esc(short(F.res.left))}</div><div class="num">Size</div><div>Modified</div><div></div>
@@ -153,8 +176,17 @@ const Folders = (() => {
     $("#tb-rep", el).addEventListener("click", reportDialog);
     const find = $("#fl-find", el);
     let ft = 0;
-    find.addEventListener("input", () => { clearTimeout(ft); ft = setTimeout(() => { S.search = find.value.trim(); rebuild(); }, 150); });
-    find.addEventListener("keydown", (e) => { if (e.key === "Escape") { find.value = ""; S.search = ""; rebuild(); $(".fscroll", el).focus(); } if (e.key === "Enter" || e.key === "ArrowDown") { e.preventDefault(); if (F.cur < 0 && F.rows.length) F.cur = 0; $(".fscroll", el).focus(); draw(); } });
+    $("#fl-names", el).addEventListener("click", () => { if (F.grep) { F.grep = null; mount(tab, el); $("#fl-find", el).focus(); } });
+    $("#fl-text", el).addEventListener("click", () => { if (!F.grep) { F.grep = { text: "" }; S.search = ""; mount(tab, el); $("#fl-find", el).focus(); } });
+    if ($("#fl-gx", el)) $("#fl-gx", el).addEventListener("click", () => { F.grep = { text: "" }; mount(tab, el); });
+    find.addEventListener("input", () => { if (F.grep) { F.grep.text = find.value; return; } clearTimeout(ft); ft = setTimeout(() => { S.search = find.value.trim(); rebuild(); }, 150); });
+    find.addEventListener("keydown", (e) => {
+      if (F.grep) {
+        if (e.key === "Enter") { e.preventDefault(); grep(find.value); }
+        if (e.key === "Escape") { F.grep = { text: "" }; mount(tab, el); }
+        return;
+      }
+      if (e.key === "Escape") { find.value = ""; S.search = ""; rebuild(); $(".fscroll", el).focus(); } if (e.key === "Enter" || e.key === "ArrowDown") { e.preventDefault(); if (F.cur < 0 && F.rows.length) F.cur = 0; $(".fscroll", el).focus(); draw(); } });
     const sc = $(".fscroll", el);
     sc.addEventListener("scroll", () => { F.scroll = sc.scrollTop; draw(); });
     sc.addEventListener("mousedown", onMouse);
@@ -218,10 +250,12 @@ const Folders = (() => {
     const x = n[s];
     if (!x) return `<div class="absent"></div><div class="absent"></div><div class="absent"></div>`;
     const dir = n.kind === "dir";
-    const tw = dir ? `<span class="tw" data-tw="1">${F.open.has(key(n)) || S.search ? "▾" : "▸"}</span>` : '<span class="tw"></span>';
+    const tw = dir ? `<span class="tw" data-tw="1">${F.open.has(key(n)) || S.search || (F.grep && F.grep.hits) ? "▾" : "▸"}</span>` : '<span class="tw"></span>';
     const name = S.structure === "flat" ? x.rel : n.name;
     const newer = n.newer === (s === "l" ? "left" : "right");
-    return `<div class="nm" style="padding-left:${8 + d * 16}px" title="${esc(x.rel)}">${tw}<span class="ic${dir ? " dir" : ""}">${dir ? ICON_DIR : ICON_FILE}</span><span class="tx">${esc(name)}</span></div>` +
+    const gh = !dir && F.grep && F.grep.hits && F.grep.hits.get(n.id);
+    const hit = gh ? (gh[s] ? `<span class="hit" title="${gh[s]} line(s) hold “${esc(F.grep.done)}” - first at line ${gh[s + "l"]}${gh.line ? ": " + esc(gh.line) : ""}">${gh[s]}</span>` : '<span class="hit none" title="Not on this side">0</span>') : "";
+    return `<div class="nm" style="padding-left:${8 + d * 16}px" title="${esc(x.rel)}">${tw}<span class="ic${dir ? " dir" : ""}">${dir ? ICON_DIR : ICON_FILE}</span><span class="tx">${esc(name)}</span>${hit}</div>` +
       `<div class="num">${dir ? "" : fmtSize(x.size)}</div><div class="tm${newer ? " newer" : ""}" ${newer ? 'title="Newer"' : ""}>${fmtTime(x.mtime)}</div>`;
   }
   function rowHtml(i) {
@@ -352,7 +386,8 @@ const Folders = (() => {
     if (r.n.kind === "dir") return toggle(i);
     const n = r.n;
     const lp = join(F.res.left, (n.l || n.r).rel), rp = join(F.res.right, (n.r || n.l).rel);   // a missing side: where Save puts it
-    Twin.openFiles(lp, rp, n.name);
+    const gh = F.grep && F.grep.hits && F.grep.hits.get(n.id);
+    Twin.openFiles(lp, rp, n.name, gh ? { goto: gh.ll ? { side: "l", line: gh.ll } : { side: "r", line: gh.rl }, find: F.grep.done } : null);
   }
   const join = (root, rel) => root + (/\\/.test(root) && !/\//.test(root) ? "\\" + rel.replace(/\//g, "\\") : "/" + rel);
   function onCtx(e) {
@@ -479,6 +514,7 @@ const Folders = (() => {
     if (!F.res) return;
     const inInput = /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
     const ctrl = e.ctrlKey || e.metaKey;
+    if (ctrl && e.shiftKey && e.key.toLowerCase() === "f") { e.preventDefault(); return api_.findText(); }
     if (ctrl && e.key.toLowerCase() === "f") { e.preventDefault(); const f = $("#fl-find", F.el); if (f) { f.focus(); f.select(); } return; }
     if (ctrl && e.key.toLowerCase() === "s") { e.preventDefault(); return Twin.saveSession(); }
     if (inInput) return;
@@ -508,6 +544,8 @@ const Folders = (() => {
     setFilter, setStructure, expandAll, selectWhere, copySel, deleteSel, reportDialog,
     toggleAlways() { S.alwaysFolders = !S.alwaysFolders; store.set("alwaysFolders", S.alwaysFolders); if (F.res) { rebuild(); if (F.el) mount(null, F.el); } },
     toggleMinor() { S.rules.minor_is_same = !S.rules.minor_is_same; store.set("rules", S.rules); if (F.res) refresh(true); },
+    grep,
+    findText() { const b = F.el && $("#fl-text", F.el); if (b && !F.grep) b.click(); const f = F.el && $("#fl-find", F.el); if (f) { f.focus(); f.select(); } },
     find() { const f = F.el && $("#fl-find", F.el); if (f) { f.focus(); f.select(); } },
     openSelected() { const i = F.cur >= 0 ? F.cur : F.rows.findIndex((r) => F.sel.has(key(r.n)) && r.n.kind === "file");
       if (i < 0 || F.rows[i].n.kind !== "file") return toast("Select a file first.", true); openRow(i); },

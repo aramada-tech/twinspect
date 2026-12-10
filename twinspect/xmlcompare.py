@@ -469,6 +469,228 @@ def _set_attr(td: bytes, tn: Node, k: str, v) -> bytes:
     return td[:tn.start] + new.encode("utf-8") + td[tn.tag_end:]
 
 
+# ------------------------------------------------------------------------------------------ side by side
+MAX_ROWS = 200000
+_HIDDEN = ("SHORT-NAME",)          # its value is the name shown on its element's row
+
+
+def _match(x: Node, y: Node):
+    """x's and y's children matched as compare() matches them: (partner by id, left-only, right-only)."""
+    groups: dict = {}
+    order: list = []
+    for side, kids in ((0, x.kids), (1, y.kids)):
+        for k in kids:
+            key = (k.tag, k.ident)
+            if key not in groups:
+                groups[key] = ([], [])
+                order.append(key)
+            groups[key][side].append(k)
+    partner: dict = {}
+    for key in order:
+        la, lb = groups[key]
+        pairs = [(la[0], lb[0])] if len(la) == 1 and len(lb) == 1 else _pairs(la, lb)[0]
+        for p_, q_ in pairs:
+            partner[id(p_)], partner[id(q_)] = q_, p_
+    return partner
+
+
+def _merged(x: Node, y: Node, partner: dict) -> list:
+    """The children of a matched pair in reading order: (left, right) pairs and one-side items, each right-only
+    item after the row of the nearest right sibling before it that has a partner."""
+    items = [(k, partner.get(id(k))) for k in x.kids]
+    pos = {id(k): i for i, (k, _) in enumerate(items)}
+    after: dict = {}
+    last = None                                   # the left partner of the last matched right sibling
+    for k in y.kids:
+        q = partner.get(id(k))
+        if q is not None:
+            last = q
+        else:
+            after.setdefault(-1 if last is None else pos[id(last)], []).append((None, k))
+    out = after.get(-1, [])[:]
+    for i, it in enumerate(items):
+        out.append(it)
+        out += after.get(i, [])
+    return out
+
+
+def _text(n: Node) -> str:
+    """One element as a line of text: its tag, its name, its attributes and its value."""
+    s = n.tag
+    if (n.ident or "").startswith("SN:"):
+        s += "  " + n.idlabel
+    if n.attrs:
+        s += " " + " ".join(f'{k}="{v}"' for k, v in n.attrs.items())
+    if n.text and not n.kids:
+        s += " = " + n.text
+    elif n.text:
+        s += " = " + n.text[:120]
+    return s
+
+
+def table(a: Node, b: Node) -> dict:
+    """Both trees side by side, aligned row by row, every element (SHORT-NAME on its parent's row):
+    {rows:[{d, l, r, ll, rl, st, kids}], truncated, counts}; st = same | changed (its own value or attributes)
+    | inner (something below differs) | lo (left only) | ro (right only). Row refs for copy_row in res["_refs"]."""
+    rows: list = []
+    refs: list = []
+    trunc = [False]
+
+    def put(d, xn, yn, st, ref):
+        if len(rows) >= MAX_ROWS:
+            trunc[0] = True
+            return False
+        kids = any(_local(k.tag) not in _HIDDEN for k in (xn or yn).kids)
+        rows.append({"d": d, "l": _text(xn) if xn is not None else None, "r": _text(yn) if yn is not None else None,
+                     "ll": xn.line if xn is not None else None, "rl": yn.line if yn is not None else None,
+                     "st": st, "kids": kids})
+        refs.append(ref)
+        return True
+
+    def one(n: Node, d: int, side: str, ref):
+        if not put(d, n if side == "l" else None, n if side == "r" else None, "lo" if side == "l" else "ro", ref):
+            return
+        for k in n.kids:
+            if _local(k.tag) not in _HIDDEN:
+                one(k, d + 1, side, ref)
+
+    def pair(x: Node, y: Node, d: int):
+        own = x.text != y.text or x.attrs != y.attrs
+        st = "same" if x.sig == y.sig else ("changed" if own else "inner")
+        if not put(d, x, y, st, ("pair", x, y)):
+            return
+        partner = _match(x, y)
+        for p_, q_ in _merged(x, y, partner):
+            node = p_ if p_ is not None else q_
+            if _local(node.tag) in _HIDDEN:
+                continue
+            if p_ is not None and q_ is not None:
+                pair(p_, q_, d + 1)
+            elif p_ is not None:
+                one(p_, d + 1, "l", ("one", p_, x, y, _anchor(p_, x.kids, partner), "l"))
+            else:
+                one(q_, d + 1, "r", ("one", q_, y, x, _anchor(q_, y.kids, partner), "r"))
+            if trunc[0]:
+                return
+
+    if a.tag != b.tag:
+        one(a, 0, "l", None)
+        one(b, 0, "r", None)
+    else:
+        pair(a, b, 0)
+    counts = {k: sum(1 for r in rows if r["st"] == k) for k in ("same", "changed", "inner", "lo", "ro")}
+    return {"rows": rows, "truncated": trunc[0], "counts": counts, "same_content": a.sig == b.sig, "_refs": refs}
+
+
+def table_texts(a_lines: list, b_lines: list, ignore_attrs=("UUID",)) -> dict:
+    res = table(*_parse_two(a_lines, b_lines, ignore_attrs)[:2])
+    res.pop("_refs", None)
+    return res
+
+
+def copy_row(a_lines: list, b_lines: list, index: int, direction: str, ignore_attrs=("UUID",),
+             expect: dict | None = None) -> dict:
+    """Make row `index` of table_texts(a, b) on one side like the other: "lr" = the right takes the left.
+    A row on both sides: the target element (with all inside it) is replaced by the source element. A row on one
+    side only: inserted on the other side after the nearest matched sibling, or removed from its side when the
+    copy goes the other way. Returns {"side", "lines"}. Raises CopyError."""
+    if direction not in ("lr", "rl"):
+        raise CopyError("direction must be lr or rl")
+    a, b, da, db = _parse_two(a_lines, b_lines, ignore_attrs)
+    res = table(a, b)
+    if not 0 <= index < len(res["rows"]):
+        raise CopyError("that row is gone - the table is refreshed")
+    row, ref = res["rows"][index], res["_refs"][index]
+    if expect and any(expect.get(k) != row.get(k) for k in ("l", "r")):
+        raise CopyError("the files changed since the table was made - the table is refreshed")
+    if ref is None:
+        raise CopyError("the root elements differ; copy the whole file instead")
+    lr = direction == "lr"
+    src_d, dst_d = (da, db) if lr else (db, da)
+    if ref[0] == "pair":
+        x, y = ref[1], ref[2]
+        if x.sig == y.sig:
+            raise CopyError("this row is the same on both sides")
+        sn, tn = (x, y) if lr else (y, x)
+        new = _replace(src_d, dst_d, sn, tn)
+    else:
+        _, n, own_parent, other_parent, anch, side = ref
+        if (side == "l") == lr:                   # the element is on the source side: insert it
+            new = _insert(da if side == "l" else db, dst_d, n, own_parent, other_parent, anch)
+        else:                                     # it is on the target side only: remove it
+            new = _remove(dst_d, n)
+    return {"side": "r" if lr else "l", "lines": new.decode("utf-8").split("\n")}
+
+
+_MARK = {"same": "=", "inner": "~", "changed": "!", "lo": "<", "ro": ">"}
+STATUS_WORDS = {"same": "Same", "changed": "Changed", "inner": "Something inside differs", "lo": "Only left",
+                "ro": "Only right"}
+
+
+def _name(s):
+    if s is None:
+        return ""
+    head = s.split(" = ", 1)[0].split()
+    return head[1] if len(head) > 1 and "=" not in head[1] else (head[0] if head else s)
+
+
+def _shown(rows: list, only: bool) -> list:
+    """Indexes of the rows to show; only = the rows that differ and the rows above them."""
+    if not only:
+        return list(range(len(rows)))
+    return [i for i, r in enumerate(rows) if r["st"] != "same"]
+
+
+def table_as_text(res: dict, width: int = 160, only: bool = False) -> str:
+    """The side-by-side table as text: left | mark | right, indented like the files. Marks: = same, ~ something
+    inside differs, ! changed, < only left, > only right."""
+    half = max(20, (width - 5) // 2)
+    cut = lambda s: s if len(s) <= half else s[: half - 1] + "…"
+    out = []
+    for i in _shown(res["rows"], only):
+        r = res["rows"][i]
+        ind = "  " * r["d"]
+        lt = cut(f"{r['ll'] or '':>5} {ind}{r['l']}") if r["l"] is not None else ""
+        rt = cut(f"{r['rl'] or '':>5} {ind}{r['r']}") if r["r"] is not None else ""
+        out.append(f"{lt:<{half}} {_MARK[r['st']]} {rt}".rstrip())
+    c = res["counts"]
+    out.append(f"-- {c['changed']} changed, {c['lo']} only left, {c['ro']} only right, {c['same']} same"
+               + (" (table cut short)" if res.get("truncated") else ""))
+    return "\n".join(out) + "\n"
+
+
+def table_as_csv(res: dict, only: bool = False) -> str:
+    """The side-by-side table as CSV (Excel opens it): status, path, element, left / right value, lines."""
+    import csv
+    import io
+    buf = io.StringIO()
+    w = csv.writer(buf, lineterminator="\r\n")
+    w.writerow(["Status", "Path", "Element", "Left value", "Right value", "Left line", "Right line"])
+    path: list = []
+    keep = set(_shown(res["rows"], only))
+    val = lambda s: s.split(" = ", 1)[1] if s and " = " in s else ""
+    for i, r in enumerate(res["rows"]):
+        del path[r["d"]:]
+        path.append(_name(r["l"] if r["l"] is not None else r["r"]))
+        if i in keep:
+            w.writerow([STATUS_WORDS[r["st"]], "/" + "/".join(path), (r["l"] or r["r"]).split(" ")[0], val(r["l"]),
+                        val(r["r"]), r["ll"] or "", r["rl"] or ""])
+    return buf.getvalue()
+
+
+def table_files(lpath: str, rpath: str, ignore_attrs=("UUID",)) -> dict:
+    for p in (lpath, rpath):
+        if os.path.getsize(p) > XML_LIMIT:
+            raise XmlError(f"{os.path.basename(p)} is bigger than {XML_LIMIT // (1024 * 1024)} MB")
+    with open(lpath, "rb") as f:
+        a = parse(f.read(), ignore_attrs)
+    with open(rpath, "rb") as f:
+        b = parse(f.read(), ignore_attrs)
+    res = table(a, b)
+    res.pop("_refs", None)
+    return res
+
+
 def as_text(res: dict) -> str:
     """The changes as plain lines (command line)."""
     lines = []

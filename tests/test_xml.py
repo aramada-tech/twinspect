@@ -177,3 +177,79 @@ class XmlCopyTests(TmpCase):
             X.copy_change(a, b, 99, "lr")
         with self.assertRaises(X.CopyError):
             X.copy_change(["<a/>"], ["<b/>"], 0, "lr")                 # root elements differ
+
+
+class SideBySide(TmpCase):
+    A = """<R><P><SHORT-NAME>Pkg</SHORT-NAME>
+  <C><SHORT-NAME>A</SHORT-NAME><V>1</V></C>
+  <C><SHORT-NAME>B</SHORT-NAME><V>2</V></C>
+  <C><SHORT-NAME>G</SHORT-NAME><V>7</V></C>
+</P></R>"""
+    B = """<R><P><SHORT-NAME>Pkg</SHORT-NAME>
+  <C><SHORT-NAME>B</SHORT-NAME><V>3</V></C>
+  <C><SHORT-NAME>A</SHORT-NAME><V>1</V></C>
+  <C><SHORT-NAME>N</SHORT-NAME><V>9</V></C>
+</P></R>"""
+
+    def rows(self, a=None, b=None):
+        return X.table_texts((a or self.A).split("\n"), (b or self.B).split("\n"))["rows"]
+
+    def test_xml07_side_by_side_rows_line_up_by_name(self):
+        rows = self.rows()
+        by = {(r["l"], r["r"]): r for r in rows}
+        self.assertEqual(by[("C  A", "C  A")]["st"], "same")              # moved, still one row
+        self.assertEqual(by[("C  B", "C  B")]["st"], "inner")
+        self.assertEqual(by[("V = 2", "V = 3")]["st"], "changed")
+        self.assertEqual(by[("C  G", None)]["st"], "lo")
+        self.assertEqual(by[("V = 7", None)]["st"], "lo")                  # what is inside comes too
+        self.assertEqual(by[(None, "C  N")]["st"], "ro")
+        self.assertFalse(any(r["l"] and r["l"].startswith("SHORT-NAME") for r in rows))   # name is on its row
+        self.assertEqual([r["d"] for r in rows][:3], [0, 1, 2])
+        self.assertTrue(all(r["st"] == "same" for r in self.rows(self.A, self.A)))
+
+    def test_xml07_copy_row_copies_the_whole_element(self):
+        rows = self.rows()
+        a, b = self.A.split("\n"), self.B.split("\n")
+        i = next(k for k, r in enumerate(rows) if r["l"] == "C  B")
+        out = X.copy_row(a, b, i, "lr")
+        self.assertEqual(out["side"], "r")
+        self.assertIn("<C><SHORT-NAME>B</SHORT-NAME><V>2</V></C>", "\n".join(out["lines"]))
+        g = next(k for k, r in enumerate(rows) if r["l"] == "C  G")
+        self.assertIn("<SHORT-NAME>G</SHORT-NAME><V>7</V>", "\n".join(X.copy_row(a, b, g, "lr")["lines"]))
+        self.assertNotIn("SHORT-NAME>G<", "\n".join(X.copy_row(a, b, g, "rl")["lines"]))    # removed from the left
+        n = next(k for k, r in enumerate(rows) if r["r"] == "C  N")
+        self.assertIn("SHORT-NAME>N<", "\n".join(X.copy_row(a, b, n, "rl")["lines"]))
+        same = next(k for k, r in enumerate(rows) if r["st"] == "same")
+        with self.assertRaises(X.CopyError):
+            X.copy_row(a, b, same, "lr")
+        with self.assertRaises(X.CopyError):
+            X.copy_row(a, b, i, "lr", expect={"l": "C  Z", "r": "C  Z"})
+
+    def test_xml09_command_line_table_and_csv(self):
+        a = write(self.tmp, "l/x.arxml", self.A)
+        b = write(self.tmp, "r/x.arxml", self.B)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(cli.main(["diff", "--table", "--width", "100", a, b]), 1)
+        lines = out.getvalue().splitlines()
+        row = next(l for l in lines if "V = 2" in l)
+        self.assertIn(" ! ", row)
+        self.assertIn("V = 3", row)                                         # one row, both sides
+        self.assertTrue(any(l.endswith(" <") and "C  G" in l for l in lines))
+        self.assertTrue(any(l.rstrip().endswith("C  N") and " > " in l for l in lines))
+        self.assertTrue(all(len(l) <= 100 for l in lines[:-1]))
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            cli.main(["diff", "--table", "--only-diffs", a, b])
+        self.assertFalse(any("C  A" in l for l in out.getvalue().splitlines()))   # same container left out
+        csvp = self.tmp + "/t.csv"
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(cli.main(["diff", "--csv", csvp, a, b]), 1)
+        import csv
+        with open(csvp, encoding="utf-8-sig", newline="") as f:
+            rows = list(csv.reader(f))
+        self.assertEqual(rows[0][:5], ["Status", "Path", "Element", "Left value", "Right value"])
+        self.assertIn(["Changed", "/R/Pkg/B/V", "V", "2", "3"], [r[:5] for r in rows])
+        self.assertIn(["Only right", "/R/Pkg/N", "C"], [r[:3] for r in rows])
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(cli.main(["diff", "--table", a, a]), 0)

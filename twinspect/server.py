@@ -118,6 +118,22 @@ class App:
         except (xmlcompare.XmlError, OSError) as e:
             return {"error": str(e)}
 
+    def r_xmltable(self, a):
+        """Both XML texts side by side, aligned by element (XML-07)."""
+        rules = Rules.from_dict(a.get("rules"))
+        try:
+            return xmlcompare.table_texts(a.get("a") or [], a.get("b") or [], rules.xml_ignore_attrs)
+        except xmlcompare.XmlError as e:
+            return {"error": str(e)}
+
+    def r_xmlcopyrow(self, a):
+        rules = Rules.from_dict(a.get("rules"))
+        try:
+            return xmlcompare.copy_row(a.get("a") or [], a.get("b") or [], int(a.get("index", -1)), a.get("dir") or "",
+                                       rules.xml_ignore_attrs, a.get("expect"))
+        except (xmlcompare.XmlError, xmlcompare.CopyError) as e:
+            return {"error": str(e)}
+
     def r_xmlcopy(self, a):
         rules = Rules.from_dict(a.get("rules"))
         try:
@@ -191,6 +207,17 @@ class App:
         except (OSError, ValueError, AttributeError):
             pass
         return {"found": LOC.locate(a.get("name") or "", a.get("kind") or "", a.get("fp") or {}, near)}
+
+    def r_grep(self, a):
+        """Text inside the files of a folder comparison (SRCH-01)."""
+        from . import grep as G
+        pairs = [[(p[0] or None) if len(p) > 0 else None, (p[1] or None) if len(p) > 1 else None]
+                 for p in (a.get("pairs") or []) if isinstance(p, list)]
+        try:
+            return G.search(_clean(a.get("left")), _clean(a.get("right")), pairs, str(a.get("text") or ""),
+                            bool(a.get("case")), bool(a.get("regex")), bool(a.get("word")))
+        except ValueError as e:
+            return {"error": str(e)}
 
     def r_pick(self, a):
         return pick(a.get("kind") or "folder", _clean(a.get("start")), a.get("title") or "")

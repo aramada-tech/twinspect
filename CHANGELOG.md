@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.0.004 - 2026-12-10
+
+- XML / ARXML side by side: every element on its own row, left and right of one container on the same row, folding,
+  Only changes, copy a whole container either way, Save as CSV. The change list stays as Changes.
+- Command line: `twinspect diff A.arxml B.arxml --table` (side by side), `--csv FILE`, `--only-diffs`.
+- Folder compare: Text inside - find a text in the files on both sides (Ctrl+Shift+F); hits per side; double-click
+  opens the file at the first hit.
+- Drop a folder or file on the window: on Windows it is taken from the Explorer window it was dragged from; a
+  deeper look when it is not near the folders in use.
+- README: screenshots and drawings (how it works, five steps, reading the screen).
+
 ## 0.1.0.003 - 2026-12-10
 
 - Several sessions side by side, each a folder or a file compare; a file opened from a folder session opens inside
