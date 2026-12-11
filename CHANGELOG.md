@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.0.012 - 2026-12-11
+
+- Tables (Excel, CSV): the two sides stand side by side, half the window each, however many columns; both scroll
+  sideways together (scroll bar under each side, Shift+wheel).
+
 ## 0.1.0.011 - 2026-12-11
 
 - Right-click on several selected files: Compare all, each pair in its own tab (of a selected folder, the files that

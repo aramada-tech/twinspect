@@ -36,7 +36,8 @@ const TableView = (() => {
         <div class="grow"></div>
         <input id="tv-q" class="search" placeholder="Filter rows (Ctrl+F)" value="${esc(o.q)}">
         <button id="tv-csv" title="The compare as one CSV file, left and right value of each column">Save as CSV</button></div>
-      <div class="tv-grid" id="tv-grid" tabindex="0"><div class="tv-sp"></div></div>`;
+      <div class="tv-grid" id="tv-grid" tabindex="0"><div class="tv-sp"></div></div>
+      <div class="tv-hs"><div class="hs" id="tv-hl"><div></div></div><span class="m"></span><div class="hs" id="tv-hr"><div></div></div></div>`;
     const re = () => { store.set("tableOpts", { ignore_case: o.ignore_case, trim: o.trim, numbers: o.numbers, header: o.header }); mount(t, el); };
     $("#tv-key", box).onchange = (e) => { o.key = e.target.value; o.cur = -1; re(); };
     $("#tv-h", box).onchange = (e) => { o.header = e.target.checked; o.key = ""; re(); };
@@ -61,6 +62,14 @@ const TableView = (() => {
     build(t);
     const grid = $("#tv-grid", box);
     grid.addEventListener("scroll", () => draw(t));
+    // two panes side by side, each half of the window, scrolled sideways together (TBL-01 v2)
+    const hl = $("#tv-hl", box), hr = $("#tv-hr", box);
+    const side = (x) => { t.hx = Math.max(0, x); grid.style.setProperty("--hx", -t.hx + "px"); if (hl.scrollLeft !== t.hx) hl.scrollLeft = t.hx; if (hr.scrollLeft !== t.hx) hr.scrollLeft = t.hx; };
+    hl.addEventListener("scroll", () => side(hl.scrollLeft)); hr.addEventListener("scroll", () => side(hr.scrollLeft));
+    grid.addEventListener("wheel", (e) => { const dx = e.shiftKey ? e.deltaY : e.deltaX; if (dx) { e.preventDefault(); side(Math.min(hl.scrollWidth - hl.clientWidth, (t.hx || 0) + dx)); } }, { passive: false });
+    const wide = t.tw.reduce((a, b) => a + b, 0) + 52 + "px";
+    hl.firstChild.style.width = wide; hr.firstChild.style.width = wide;
+    side(t.hx || 0);
     new ResizeObserver(() => draw(t)).observe(grid);
     grid.addEventListener("click", (e) => { const r = e.target.closest(".tv-row"); if (!r) return; o.cur = +r.dataset.i; draw(t); info(t); });
     draw(t); info(t);
@@ -94,28 +103,30 @@ const TableView = (() => {
     });
     const sp = $(".tv-sp", t.el);
     const half = t.tw.reduce((a, b) => a + b, 0) + 56;
-    if (sp) { sp.style.height = (t.tvis.length * RH + RH) + "px"; sp.style.width = (half * 2 + 30) + "px"; }
+    if (sp) sp.style.height = (t.tvis.length * RH + RH) + "px";
+    void half;
   }
   const MID = { same: "=", diff: "≠", left_only: "◀", right_only: "▶" };
   function draw(t) {
     const grid = t.el && $("#tv-grid", t.el); if (!grid || !t.tres) return;
     const res = t.tres, o = opts(t), W = t.tw;
     const top = grid.scrollTop, a = Math.max(0, Math.floor(top / RH) - 5), b = Math.min(t.tvis.length, Math.ceil((top + grid.clientHeight) / RH) + 5);
-    const head = (side) => `<span class="rn">#</span>` + res.columns.map((c, k) => `<span class="c${(side === "l" ? c[1] : c[2]) == null ? " none" : ""}${res.keys.includes(c[0]) ? " key" : ""}" style="width:${W[k]}px" title="${esc(c[0])}${(side === "l" ? c[1] : c[2]) == null ? " - not in this file" : ""}">${esc(c[0])}</span>`).join("");
-    let html = `<div class="tv-row tv-head" style="top:${top}px"><div class="half">${head("l")}</div><span class="m"></span><div class="half">${head("r")}</div></div>`;
+    const pane = (rn, cells) => `<div class="half"><span class="rn">${rn}</span><div class="in-w"><div class="in">${cells}</div></div></div>`;
+    const head = (side) => res.columns.map((c, k) => `<span class="c${(side === "l" ? c[1] : c[2]) == null ? " none" : ""}${res.keys.includes(c[0]) ? " key" : ""}" style="width:${W[k]}px" title="${esc(c[0])}${(side === "l" ? c[1] : c[2]) == null ? " - not in this file" : ""}">${esc(c[0])}</span>`).join("");
+    let html = `<div class="tv-row tv-head" style="top:${top}px">${pane("#", head("l"))}<span class="m"></span>${pane("#", head("r"))}</div>`;
     for (let x = a; x < b; x++) {
       const n = t.tvis[x], r = res.rows[n];
       const lr = r.l != null ? res.left.rows[r.l] : null, rr = r.r != null ? res.right.rows[r.r] : null;
       const d = new Set(r.d);
       const cells = (row, side, idx) => {
-        if (!row) return `<span class="rn"></span>` + W.map((w) => `<span class="c empty" style="width:${w}px"></span>`).join("");
-        return `<span class="rn">${idx + (o.header ? 2 : 1)}</span>` + res.columns.map((c, k) => {
+        if (!row) return pane("", W.map((w) => `<span class="c empty" style="width:${w}px"></span>`).join(""));
+        return pane(idx + (o.header ? 2 : 1), res.columns.map((c, k) => {
           const i = side === "l" ? c[1] : c[2];
           const v = i != null && row[i] != null ? String(row[i]) : "";
           return `<span class="c${d.has(k) ? " d" : ""}${i == null ? " none" : ""}" style="width:${W[k]}px" title="${esc(v)}">${esc(v)}</span>`;
-        }).join("");
+        }).join(""));
       };
-      html += `<div class="tv-row st-${r.st}${o.cur === n ? " cur" : ""}" data-i="${n}" style="top:${(x + 1) * RH}px"><div class="half">${cells(lr, "l", r.l)}</div><span class="m" title="${{ same: "Same", diff: r.d.length + " cell(s) differ", left_only: "Only on the left", right_only: "Only on the right" }[r.st]}">${MID[r.st]}</span><div class="half">${cells(rr, "r", r.r)}</div></div>`;
+      html += `<div class="tv-row st-${r.st}${o.cur === n ? " cur" : ""}" data-i="${n}" style="top:${(x + 1) * RH}px">${cells(lr, "l", r.l)}<span class="m" title="${{ same: "Same", diff: r.d.length + " cell(s) differ", left_only: "Only on the left", right_only: "Only on the right" }[r.st]}">${MID[r.st]}</span>${cells(rr, "r", r.r)}</div>`;
     }
     $(".tv-sp", grid).innerHTML = html;
   }

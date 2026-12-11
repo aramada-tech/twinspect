@@ -211,6 +211,15 @@ class MoreTests(TmpCase):
         self.assertEqual([(y["st"], y["d"]) for y in x["rows"]], [("diff", [1]), ("same", []), ("right_only", [])])
         self.assertEqual(tablediff.read(os.path.join(self.L, "b.xlsx"), "Data", header=False)["header"], ["A", "B"])
 
+    def test_tbl01_two_panes_side_by_side(self):
+        web = os.path.join(os.path.dirname(tablediff.__file__), "web")
+        js = open(os.path.join(web, "tableview.js"), encoding="utf-8").read()
+        css = open(os.path.join(web, "app.css"), encoding="utf-8").read()
+        self.assertIn('id="tv-hl"', js); self.assertIn('id="tv-hr"', js)                 # a scroll bar under each pane
+        self.assertIn('grid.style.setProperty("--hx"', js)                               # both panes move together
+        self.assertIn(".tv-row .half { display: flex; flex: 1 1 0; min-width: 0; overflow: hidden; }", css)   # half each
+        self.assertIn("overflow-y: auto; overflow-x: hidden;", css)                     # the grid never scrolls one wide strip
+
     def test_tbl02_workbook_sheets_as_tabs(self):
         def book(path, sheets):
             files, ws, rels = {}, "", ""

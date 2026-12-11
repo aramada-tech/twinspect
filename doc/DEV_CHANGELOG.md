@@ -1,5 +1,12 @@
 # Developer changelog (why)
 
+## 0.1.0.012 - 2026-12-11
+
+- Reported: "in Excel the two sides are not side by side; I want to see it as a compare". A row was one strip, left
+  columns then right columns, in a grid that scrolled sideways as a whole: with a real sheet (15+ columns) the right
+  table sat off screen. TBL-01 v2: each half is flex 1 with its cells in an inner strip moved by the CSS variable --hx;
+  two scroll bars (#tv-hl, #tv-hr) set it together; the grid scrolls only up and down; row numbers stay put.
+
 ## 0.1.0.011 - 2026-12-11
 
 - Asked: "when I right-click multiple files I want the option to compare all, and if I use any of the diffs menu
