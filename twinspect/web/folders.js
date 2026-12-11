@@ -205,12 +205,12 @@ const Folders = (() => {
     $("#tb-sel", el).addEventListener("click", () => selectWhere(() => true));
     dd("#tb-sel-dd", () => [
       { label: "Select all shown", key: "Ctrl+A", run: () => selectWhere(() => true) },
-      { label: "Select the differences", run: () => selectDiffs((n) => n.kind === "file" && fileMatch(n, "diffs_no_orphans")) },
-      { label: "Select the orphans (one side only)", run: () => selectDiffs((n) => n.status === "left_only" || n.status === "right_only") },
-      { label: "Select left only", run: () => selectDiffs((n) => n.status === "left_only") },
-      { label: "Select right only", run: () => selectDiffs((n) => n.status === "right_only") },
-      { label: "Select newer on the left", run: () => selectDiffs((n) => n.kind === "file" && n.newer === "left") },
-      { label: "Select newer on the right", run: () => selectDiffs((n) => n.kind === "file" && n.newer === "right") },
+      { label: "Select the differences", run: () => selectDiffs((n) => n.kind === "file" && fileMatch(n, "diffs_no_orphans"), "diffs_no_orphans") },
+      { label: "Select the orphans (one side only)", run: () => selectDiffs((n) => n.status === "left_only" || n.status === "right_only", "orphans") },
+      { label: "Select left only", run: () => selectDiffs((n) => n.status === "left_only", "left_only") },
+      { label: "Select right only", run: () => selectDiffs((n) => n.status === "right_only", "right_only") },
+      { label: "Select newer on the left", run: () => selectDiffs((n) => n.kind === "file" && n.newer === "left", "left_newer") },
+      { label: "Select newer on the right", run: () => selectDiffs((n) => n.kind === "file" && n.newer === "right", "right_newer") },
       "-", { label: "Clear the selection", key: "Esc", run: () => selectWhere(() => false) }]);
     $("#tb-files", el).addEventListener("click", () => Folders.openSelected());
     $("#tb-ref", el).addEventListener("click", () => refresh());
@@ -325,9 +325,9 @@ const Folders = (() => {
     draw(); summary();
     if (F.sel.size) status(`${F.sel.size} selected`);
   }
-  // a "Select ..." item that picks differences: identical files are hidden first (UI-18)
-  function selectDiffs(pred) {
-    if (["all", "no_orphans", "same", ""].includes(S.filter || "")) setFilter("diffs");
+  // a "Select ..." item that picks differences: the view first shows exactly those files (UI-18 v2)
+  function selectDiffs(pred, flt) {
+    if (flt && S.filter !== flt) setFilter(flt);
     selectWhere(pred);
   }
   // every selected file pair, and the differing files inside selected folders, opened as tabs (UI-18)

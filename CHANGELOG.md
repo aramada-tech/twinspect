@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.0.013 - 2026-12-11
+
+- Select the differences now shows only the files that differ on both sides (no orphans); every Select item shows
+  exactly the files it selects (orphans, left only, right only, newer on either side).
+
 ## 0.1.0.012 - 2026-12-11
 
 - Tables (Excel, CSV): the two sides stand side by side, half the window each, however many columns; both scroll

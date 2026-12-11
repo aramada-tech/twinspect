@@ -1,5 +1,11 @@
 # Developer changelog (why)
 
+## 0.1.0.013 - 2026-12-11
+
+- Reported: "when I select differences, no orphans, I expect only the different files to appear, not everything; the
+  same for all items in the drop menu". 0.1.0.011 switched the view to Differences (which lists orphans) and only from
+  All / Both sides / Identical. UI-18 v2: selectDiffs(pred, flt) sets the item's own filter.
+
 ## 0.1.0.012 - 2026-12-11
 
 - Reported: "in Excel the two sides are not side by side; I want to see it as a compare". A row was one strip, left

@@ -258,11 +258,13 @@ class MoreTests(TmpCase):
         aj = open(os.path.join(web, "app.js"), encoding="utf-8").read()
         self.assertIn("label: `Compare all (${F.sel.size} selected)`, run: compareSelected", fj)
         self.assertIn("Folders.compareSelected()", aj)
-        body = fj.split("function selectDiffs(pred) {", 1)[1].split("\n  }", 1)[0]
-        self.assertIn('setFilter("diffs")', body)
-        for lab in ("Select the differences", "Select the orphans (one side only)", "Select left only", "Select right only",
-                    "Select newer on the left", "Select newer on the right"):
-            self.assertIn(f'label: "{lab}", run: () => selectDiffs(', fj)
+        body = fj.split("function selectDiffs(pred, flt) {", 1)[1].split("\n  }", 1)[0]
+        self.assertIn("setFilter(flt)", body)
+        for lab, flt in (("Select the differences", "diffs_no_orphans"), ("Select the orphans (one side only)", "orphans"),
+                         ("Select left only", "left_only"), ("Select right only", "right_only"),
+                         ("Select newer on the left", "left_newer"), ("Select newer on the right", "right_newer")):
+            line = fj.split(f'label: "{lab}", run: () => selectDiffs(', 1)[1].split("\n", 1)[0]
+            self.assertTrue(line.endswith(f', "{flt}") }},'), (lab, line))    # the view shows exactly what is selected
         self.assertNotIn("Folders.selectWhere((n) => n.status", aj)          # Edit menu hides the same too
 
     def test_ui17_editor_command(self):
