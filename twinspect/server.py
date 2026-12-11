@@ -48,6 +48,8 @@ class App:
         self.sessions = Sessions(self.home)
         self.lock = threading.Lock()          # file operations one at a time
         self.last_ping = 0.0                  # the page pings; the server ends a while after the window closes
+        self.pages = {}                       # page id -> last ping; a closing page says bye (UI-20)
+        self.bye_at = 0.0
 
     # ------------------------------------------------------------------------------------------- routes
     def api(self, route: str, a: dict):
@@ -64,7 +66,24 @@ class App:
     def r_ping(self, a):
         import time
         self.last_ping = time.time()
+        if a.get("page"):
+            self.pages[str(a["page"])] = self.last_ping
         return {"ok": True}
+
+    def r_bye(self, a):
+        """The window is closing (UI-20): forget the page; with no page left the server ends in a few seconds."""
+        import time
+        self.pages.pop(str(a.get("page") or ""), None)
+        self.bye_at = time.time()
+        return {"ok": True}
+
+    def should_stop(self, now: float, grace: float = 3.0, idle: float = 90.0) -> bool:
+        """Stop a few seconds after the last open page said bye (a reload pings again first), or when no page has
+        pinged for `idle` seconds (closed without a bye, or the browser died)."""
+        live = {k: t for k, t in self.pages.items() if now - t <= idle}
+        if self.bye_at and not live and now - self.bye_at >= grace and self.last_ping <= self.bye_at:
+            return True
+        return bool(self.last_ping) and now - self.last_ping > idle
 
     def r_exists(self, a):
         p = (a.get("path") or "").strip().strip('"')
@@ -465,7 +484,10 @@ def make_handler(app: App):
             self._api(urllib.parse.urlparse(self.path).path[5:], body if isinstance(body, dict) else {})
 
         def _api(self, route: str, args: dict):
-            if not secrets.compare_digest(self.headers.get("X-Twinspect-Token") or "", app.token):
+            given = self.headers.get("X-Twinspect-Token") or ""
+            if route == "bye" and not given:          # sendBeacon carries no header: the token comes in the body (UI-20)
+                given = str(args.get("token") or "")
+            if not secrets.compare_digest(given, app.token):
                 return self._json(403, {"error": "Not allowed (missing token). Reload the window."})
             try:
                 return self._json(200, app.api(route, args))
@@ -520,12 +542,12 @@ def app_window(url: str) -> bool:
     return webbrowser.open(url)
 
 
-def _watch(app: App, srv, idle: float = 180.0) -> None:
-    """End the server when the window has stopped pinging (closed) for a while."""
+def _watch(app: App, srv) -> None:
+    """End the server when the window closes, like a desktop program (UI-20)."""
     import time
     while True:
-        time.sleep(5)
-        if app.last_ping and time.time() - app.last_ping > idle:
+        time.sleep(1)
+        if app.should_stop(time.time()):
             print("Window closed - stopping.", flush=True)
             srv.shutdown()
             return

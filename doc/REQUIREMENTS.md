@@ -7,7 +7,7 @@ that no test proves.
 
 Rows marked *browser* are proved by the browser run on the made-up demo (`demo/make_demo.py`), not by the gate.
 
-**Total: 79 requirements.**
+**Total: 80 requirements.**
 
 | Area | Count |
 |---|---|
@@ -120,6 +120,7 @@ Rows marked *browser* are proved by the browser run on the made-up demo (`demo/m
 | UI-17 | v1 | Tools ▸ Editor SHALL name the program files open in (empty = each file's own program; ready choices; any command with {path} and {line}). Open in the editor (Ctrl+E, right-click in the folder list and in the file view, More ▾) SHALL open the file at the current line for VS Code, Notepad++, Sublime, Vim, Emacs and JetBrains IDEs; Show in its folder SHALL open the file manager with the file selected. A file inside a zip SHALL be copied out read only first. | Proposed; awaiting confirmation. |
 | UI-18 | v2 | In the folder compare, right-click with several rows selected (or on a folder) SHALL offer "Compare all (N selected)": every selected file pair opens in its own tab, and of a selected folder the files that differ (asking first above 30 files); also in Edit > Compare all selected. Every "Select ..." item that picks differences (the differences, the orphans, left / right only, newer on either side; toolbar Select menu and Edit menu) SHALL first switch the view to exactly the files it selects (v2): the differences -> Differences, both sides only (no orphans); the orphans -> One side only; left / right only; newer on the left / right. | Proposed; awaiting confirmation. |
 | UI-19 | v1 | Help > About Twinspect SHALL list what Twinspect can do, grouped like the requirements (folder compare, file compare, XML compare, tables, search, file operations, window, security, command line, MCP server, report), with the version and the settings folder. | Proposed; awaiting confirmation. |
+| UI-20 | v1 | Closing the Twinspect window SHALL end its server within a few seconds, like a desktop program: the page says goodbye when it closes and the server stops 3 s later unless a page of it is open again (a reload or another window of it keeps it running); a window closed without a goodbye (browser killed) SHALL end it after 90 s without a ping. | Proposed; awaiting confirmation. |
 
 ## Security
 

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.0.015 - 2026-12-11
+
+- Closing the window ends Twinspect within a few seconds (was about 3 minutes); a reload keeps it running.
+
 ## 0.1.0.014 - 2026-12-11
 
 - Help > About Twinspect lists everything Twinspect can do, by group.

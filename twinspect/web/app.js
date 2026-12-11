@@ -640,7 +640,10 @@ const Twin = (() => {
     document.addEventListener("keydown", globalKey);
     initDrop();
     window.addEventListener("beforeunload", (e) => { if (allTabs().some((t) => t.dirty)) { e.preventDefault(); e.returnValue = ""; } });
-    const ping = () => api("ping", {}, { quiet: true }).catch(() => {});
+    const PAGE = Math.random().toString(36).slice(2);
+    const ping = () => api("ping", { page: PAGE }, { quiet: true }).catch(() => {});
+    // closing the window ends the server in a few seconds, like a desktop program (UI-20)
+    window.addEventListener("pagehide", () => { try { navigator.sendBeacon("/api/bye", new Blob([JSON.stringify({ page: PAGE, token: TOKEN })], { type: "text/plain" })); } catch (e) { /* closing */ } });
     ping(); setInterval(ping, 15000);
     initMenubar();
     $("#b-newsess").addEventListener("click", (e) => { const r = e.currentTarget.getBoundingClientRect(); newSessionMenu(r.left, r.bottom + 4); });

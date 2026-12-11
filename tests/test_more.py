@@ -212,6 +212,24 @@ class MoreTests(TmpCase):
         self.assertEqual([(y["st"], y["d"]) for y in x["rows"]], [("diff", [1]), ("same", []), ("right_only", [])])
         self.assertEqual(tablediff.read(os.path.join(self.L, "b.xlsx"), "Data", header=False)["header"], ["A", "B"])
 
+    def test_ui20_server_ends_soon_after_the_window_closes(self):
+        from twinspect import server
+        app = server.App("", "")
+        self.assertFalse(app.should_stop(1000.0))                       # never pinged: nothing to watch yet
+        app.pages, app.last_ping = {"a": 1000.0}, 1000.0
+        self.assertFalse(app.should_stop(1050.0))                       # open, pinging
+        app.r_bye({"page": "a"}); app.bye_at = 1001.0
+        self.assertFalse(app.should_stop(1002.0))                       # within the 3 s grace
+        self.assertTrue(app.should_stop(1004.5))                        # closed: ends within seconds
+        app.r_ping({"page": "b"}); app.last_ping = app.pages["b"] = 1003.0
+        self.assertFalse(app.should_stop(1004.5))                       # a reload pinged again: keep running
+        app2 = server.App("", ""); app2.pages = {"x": 1000.0, "y": 1000.0}; app2.last_ping = 1000.0
+        app2.r_bye({"page": "x"}); app2.bye_at = 1001.0
+        self.assertFalse(app2.should_stop(1010.0))                      # another window still open
+        self.assertTrue(app2.should_stop(1091.0))                       # ... until it is silent 90 s
+        js = open(os.path.join(os.path.dirname(server.__file__), "web", "app.js"), encoding="utf-8").read()
+        self.assertIn('window.addEventListener("pagehide"', js); self.assertIn('navigator.sendBeacon("/api/bye"', js)
+
     def test_ui19_about_lists_every_feature_group(self):
         web = os.path.join(os.path.dirname(tablediff.__file__), "web")
         js = open(os.path.join(web, "about.js"), encoding="utf-8").read()

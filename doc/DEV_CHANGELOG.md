@@ -1,5 +1,14 @@
 # Developer changelog (why)
 
+## 0.1.0.015 - 2026-12-11
+
+- Asked: "make it close faster like a GUI tool". The server ended 180 s after the last ping. UI-20: each page has
+  an id, pings carry it; on pagehide the page sends navigator.sendBeacon("/api/bye") with the token in the body
+  (a beacon carries no header; only route bye reads it there); App.should_stop: no live page 3 s after a bye and no
+  ping since, else 90 s without a ping (Chrome may slow a hidden window's timers to once a minute, so not lower);
+  watch every 1 s. A keepalive fetch did not arrive from a closing page; the beacon did. Measured: visible Chromium
+  window closed -> server ended in 4.2 s; a reload kept it running.
+
 ## 0.1.0.014 - 2026-12-11
 
 - Asked: put the feature list in the About. UI-19: web/about.js (ABOUT_FEATURES, one group per section of
