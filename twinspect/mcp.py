@@ -30,7 +30,7 @@ _RULES_SCHEMA = {
                    "ignore_space_change, ignore_all_space, ignore_case, ignore_blank_lines, ignore_comments "
                    "(C-style /* */ and //), ignore_text (list of regular expressions left out of every line), "
                    "ignore_preset (list of: " + ", ".join(sorted(TEXT_PRESETS)) + "), excludes, includes "
-                   "(name patterns), xml_smart, xml_ignore_attrs.",
+                   "(file filter: name patterns, ; splits, -name leaves out), xml_smart, xml_ignore_attrs.",
 }
 TOOLS = [
     {"name": "compare_folders",

@@ -42,6 +42,13 @@ installing besides Python 3.9+, and nothing leaves the machine.
   folder structure (pair files by name wherever they sit); always show folders.
 - **Copy and delete with a safety net.** Copy across with a button, Ctrl+Shift+→ / ←, or by dragging onto the other
   side, after one confirmation. Deleted items go to a backup. **History ▸ Undo** (Ctrl+Z) puts things back.
+- **Sync the folders** (Actions menu): mirror left → right, update right, update both (newer wins), update left or
+  mirror right → left. Every copy and delete is listed first with a box to untick; the sync is one step that one
+  Undo puts back.
+- **Zip files as folders:** .zip, .jar, .whl … are opened and their contents compared like a folder (read only).
+- **Open in your editor** (Ctrl+E, right-click) at the line - VS Code, Notepad++, Sublime, Vim … set under
+  Tools ▸ Editor - or **show the file in its folder**.
+- **Save as patch:** every difference as one unified diff that `git apply` takes.
 
 ### Search
 
@@ -69,6 +76,16 @@ installing besides Python 3.9+, and nothing leaves the machine.
   on disk in the meantime.
 - **Watches the files:** a file changed by another program is noticed while its tab is open - reload it or keep
   yours. F5 reloads a tab, Ctrl+F5 refreshes everything.
+- **Find** (Ctrl+F) in both files at once, every match marked, F3 / Shift+F3 to move; **Go to line** (Ctrl+G).
+- **Binary files byte by byte:** offset, hex and text of both files, differing bytes marked, Next / Prev from one
+  run of differing bytes to the next - quick on files of any size.
+- **Save as patch** (More ▾): the pair as a unified diff.
+
+### Tables: CSV and Excel
+
+- CSV, TSV and Excel workbooks (.xlsx) as two tables side by side: rows paired by a key column you pick (so a moved
+  row is still the same row) or by order, columns by name, changed cells marked.
+- Ignore case, trim spaces, numbers by value (1.0 = 1); a sheet per side; filter rows, only changes, Save as CSV.
 
 ### XML and ARXML side by side
 
@@ -106,7 +123,9 @@ installing besides Python 3.9+, and nothing leaves the machine.
   (`/* */` and `//` in .c, .h, .cpp, .java, .js …).
 - **Ignore text matching:** regular expressions left out of every line, with ready-made patterns for dates, times,
   "Generated on …" lines and version stamps - a regenerated file that differs only there counts as the same.
-- Exclude patterns (`.git`, `__pycache__`, `*.pyc` … by default) and include patterns (`*.c`, `*.h`, `*.py`).
+- Exclude patterns (`.git`, `__pycache__`, `*.pyc` … by default).
+- **Filter** box in the toolbar, next to Report: compare only some files, e.g. `*.c;*.h`; `-*.bak` leaves files out, `-build/` a
+  folder. ▾ ready-made and recent filters, Ctrl+Shift+L.
 
 ### Use it from an AI assistant (MCP)
 
@@ -163,7 +182,7 @@ Without a Chromium browser, the window opens in the default browser.
 ## Command line
 
 ```
-python -m twinspect compare LEFT RIGHT [--filter diffs] [--method content|quick] [--flat] [--files-only]
+python -m twinspect compare LEFT RIGHT [--filter diffs] [--method content|quick] [--flat] [--files-only] [--no-zip]
                                         [--exclude PAT ...] [--include PAT ...] [--ignore-space-change] [--ignore-comments]
                                         [--xml-as-text] [--xml-ignore-attr NAME ...]
                                         [--report out.html] [--json]
@@ -208,7 +227,7 @@ python demo/make_demo.py        a made-up pair of projects (C, Python, HTML) to 
 ```
 
 The engine is in `twinspect/`: `folders.py`, `textdiff.py`, `xmlcompare.py`, `grep.py`, `ops.py`, `rules.py`,
-`textio.py`, `locate.py`, `report.py`, `sessions.py` and `mcp.py`. It returns plain dicts. The window (`server.py`, `web/`) and
+`textio.py`, `locate.py`, `report.py`, `sessions.py`, `archive.py` (zips), `patch.py`, `hexdiff.py`, `tablediff.py` and `mcp.py`. It returns plain dicts. The window (`server.py`, `web/`) and
 the command line (`cli.py`) are thin layers over it. Standard library only; no build step for the page.
 
 The screenshots are of the made-up demo.

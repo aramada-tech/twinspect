@@ -15,10 +15,10 @@ def is_binary(head: bytes) -> bool:
 
 
 def sniff_binary(path: str) -> bool:
+    from . import archive
     try:
-        with open(path, "rb") as f:
-            return is_binary(f.read(8192))
-    except OSError:
+        return is_binary(archive.read(path, 8192))
+    except (OSError, archive.ArchiveError):
         return True
 
 
@@ -54,12 +54,20 @@ def split_lines(text: str) -> tuple[list, str, bool]:
 
 def read_text(path: str) -> dict:
     """{lines, eol, encoding, final_newline, binary, size, too_big}."""
-    size = os.path.getsize(path)
+    from . import archive
+    st = archive.stat(path)
+    if st is None:
+        raise FileNotFoundError(path)
+    size = st["size"]
     if size > TEXT_LIMIT:
         return {"lines": [], "eol": "\n", "encoding": "", "final_newline": True, "binary": True, "size": size,
                 "too_big": True}
-    with open(path, "rb") as f:
-        data = f.read()
+    data = archive.read(path)
+    return from_bytes(data, size)
+
+
+def from_bytes(data: bytes, size: int | None = None) -> dict:
+    size = len(data) if size is None else size
     if is_binary(data):
         return {"lines": [], "eol": "\n", "encoding": "", "final_newline": True, "binary": True, "size": size,
                 "too_big": False}

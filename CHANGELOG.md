@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.1.0.009 - 2026-12-11
+
+- File view: Find in both files (Ctrl+F, F3 / Shift+F3), every match marked; Go to line (Ctrl+G).
+- Sync the folders: mirror or update in either direction, or update both; every copy and delete listed first, one
+  Undo puts the whole sync back.
+- Save as patch: a file pair or the whole folder compare as one unified diff.
+- Binary files byte by byte: hex and text side by side, differing bytes marked, Next / Prev between differences.
+- Tables: CSV, TSV and Excel (.xlsx) compared row by row (by a key column or by order) and cell by cell.
+- Zip files (.zip, .jar, .whl …) open like folders; what is inside is compared, read only.
+- Open a file in your editor at the line (Ctrl+E; Tools ▸ Editor: VS Code, Notepad++, …) or show it in its folder.
+- Folder compare: a Filter box in the toolbar, next to Report, chooses which files are compared, e.g. `*.c;*.h`. `-*.bak` leaves
+  files out, `-build/` a folder. Folders with no matching file are hidden. ▾ offers ready-made and recent filters;
+  Enter applies; Ctrl+Shift+L goes to it. Kept with the session.
+
 ## 0.1.0.008 - 2026-12-10
 
 - A map of the whole compare in the middle strip, in the file view and the XML table: a mark per difference, click

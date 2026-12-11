@@ -57,6 +57,31 @@ class FolderTests(TmpCase):
         n = by_rel(F.compare(self.L, self.R, {"includes": ["*.h"]}))
         self.assertEqual(sorted(k for k, v in n.items() if v["kind"] == "file"), ["eol.h"])
 
+    def test_cmp14_name_filter(self):
+        self.demo()
+        write(self.L, "src/old.bak", "x\n")
+        write(self.L, "build/out.c", "x\n")
+        write(self.R, "build/out.c", "y\n")
+        files = lambda res: sorted(k for k, v in by_rel(res).items() if v["kind"] == "file")
+        res = F.compare(self.L, self.R, {"includes": "*.c;*.h"})        # ; splits, as typed in the box
+        self.assertEqual(files(res), ["build/out.c", "eol.h", "src/changed.c", "src/left.c", "src/right.c"])
+        self.assertEqual(res["counts"]["files"], 5)
+        shown = F.filter_tree(res["root"], "all", Rules.from_dict({"includes": "*.c;*.h"}))
+        names = set(by_rel({"root": shown}))
+        self.assertNotIn("only_left_dir", names)                        # a folder left with no file is hidden
+        self.assertNotIn("same.txt", names)
+        # -name leaves out; a name ending in / is a folder; leaving out alone keeps every other file
+        res = F.compare(self.L, self.R, {"includes": ["*.c", "-build/", "!*left*"]})
+        self.assertEqual(files(res), ["src/changed.c", "src/right.c"])
+        res = F.compare(self.L, self.R, {"includes": "-*.bak"})
+        self.assertNotIn("src/old.bak", files(res))
+        self.assertIn("same.txt", files(res))
+        self.assertIn("only_left_dir", by_rel(res))                     # leaving out only: folders as before
+        self.assertIn("only_left_dir", by_rel({"root": F.filter_tree(res["root"], "all", Rules.from_dict({"includes": "-*.bak"}))}))
+        # "*" / "*.*" = every file; -name without / leaves out files and folders of that name
+        self.assertEqual(files(F.compare(self.L, self.R, {"includes": "*.*"})), files(F.compare(self.L, self.R)))
+        self.assertEqual(files(F.compare(self.L, self.R, {"includes": "*.c;-src"})), ["build/out.c"])
+
     def test_cmp04_minor_text_rules(self):
         self.demo()
         n = by_rel(F.compare(self.L, self.R))

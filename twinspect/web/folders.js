@@ -74,6 +74,36 @@ const Folders = (() => {
     if (F.el) mount(null, F.el);
     toast(hits.size ? `“${text}” is in ${hits.size} file(s) (${r.files} read in ${r.took}s${r.skipped ? ", " + r.skipped + " binary or too big" : ""}). Double-click one to open it at the first hit.` : `“${text}” is in none of the ${r.files} file(s).`);
   }
+  /* the name filter (CMP-14): patterns kept in S.rules.includes; "-x" / "!x" leaves x out */
+  const FILTER_PRESETS = [["*.c;*.h", "C sources and headers"], ["*.c;*.h;*.cpp;*.hpp;*.cc;*.hh", "C and C++"],
+    ["*.py", "Python"], ["*.xml;*.arxml", "XML and ARXML"], ["*.json;*.yaml;*.yml", "JSON and YAML"],
+    ["*.txt;*.md", "Text and Markdown"], ["-*.bak;-*.tmp;-*.log", "All but backups, temp files and logs"]];
+  const filterText = () => (S.rules.includes || []).join(";");
+  const parseFilter = (t) => String(t || "").split(/[;,\s]+/).map((x) => x.trim()).filter(Boolean);
+  function nameFiltered() { return (S.rules.includes || []).some((x) => !/^[-!]/.test(x) && x !== "*" && x !== "*.*"); }
+  function setNameFilter(t) {
+    const v = parseFilter(t);
+    if (v.join(";") === filterText()) return;
+    S.rules = Object.assign({}, S.rules, { includes: v });
+    store.set("rules", S.rules);
+    if (v.length) {
+      const rec = [v.join(";")].concat((store.get("recentFilters") || []).filter((x) => x !== v.join(";"))).slice(0, 8);
+      store.set("recentFilters", rec);
+    }
+    toast(v.length ? "Filter: " + v.join(";") : "Filter cleared - every file is compared.");
+    refresh(true);
+  }
+  function filterMenu(x, y) {
+    const cur = filterText(), tick = (b) => (b ? "✓ " : "   ");
+    const rec = (store.get("recentFilters") || []).filter((r) => !FILTER_PRESETS.some((p) => p[0] === r));
+    menu(x, y, [
+      { label: tick(!cur) + "All files", run: () => setNameFilter("") },
+      { head: "Ready-made" }, ...FILTER_PRESETS.map(([v, l]) => ({ label: tick(cur === v) + l + "   " + v, run: () => setNameFilter(v) })),
+      ...(rec.length ? [{ head: "Recent" }, ...rec.map((v) => ({ label: tick(cur === v) + v, run: () => setNameFilter(v) }))] : []),
+      "-", { label: "Edit the filter", key: "Ctrl+Shift+L", run: () => api_.focusFilter() },
+      { label: "Leave-out names and other rules…", run: async () => { if (await Twin.rulesDialog()) refresh(); } }]);
+  }
+
   function computeVis() {
     F.vis = new Map();
     const q = F.grep ? "" : S.search.toLowerCase();
@@ -85,7 +115,7 @@ const Folders = (() => {
         v = false;
         for (const c of n.children || []) if (walk(c)) v = true;
         if (!v && S.alwaysFolders && !q && !gh && n.l && n.r) v = true;              // Always show folders (UI-13)
-        if (!v && !gh && !(n.children || []).length && (n.status === "left_only" || n.status === "right_only"))
+        if (!v && !gh && !nameFiltered() && !(n.children || []).length && (n.status === "left_only" || n.status === "right_only"))
           v = fileMatch(n, S.filter) && (!q || n.name.toLowerCase().includes(q));
       }
       F.vis.set(n.id, v); return v;
@@ -133,6 +163,10 @@ const Folders = (() => {
       <button class="tb" id="tb-ref" title="Compare again (F5); Ctrl+F5 refreshes every tab">${IC.refresh}<span>Refresh</span></button>
       <button class="tb" id="tb-swap" title="Swap left and right">${IC.swap}<span>Swap</span></button>
       <button class="tb" id="tb-rep" title="Save an HTML report of this comparison">${IC.report}<span>Report</span></button>
+      <div class="fbar${filterText() ? " on" : ""}" title="Which files are compared. Patterns split by ; (e.g. *.c;*.h). -name or !name leaves files out (-*.bak); a name ending in / is a folder (-build/). Empty = every file. Enter to apply; Ctrl+Shift+L to get here.">
+        <label for="fl-filter">Filter</label>
+        <div class="fbar-box"><input id="fl-filter" spellcheck="false" placeholder="*.*  e.g. *.c;*.h - Enter" value="${esc(filterText())}">${filterText() ? '<button class="ghost icon" id="fl-filter-x" title="Clear the filter: compare every file">✕</button>' : ""}<button class="fbar-dd" id="fl-filter-dd" title="Ready-made and recent filters">▾</button></div>
+      </div>
       <div class="grow"></div>
       <div class="seg fl-mode"><button id="fl-names" class="${F.grep ? "" : "on"}" title="Find by file or folder name, as you type">Names</button><button id="fl-text" class="${F.grep ? "on" : ""}" title="Find a text inside the files, on both sides (Enter to search)">Text inside</button></div>
       <input id="fl-find" class="search" placeholder="${F.grep ? "Text inside the files - Enter" : "Find a name (Ctrl+F)"}" value="${esc(F.grep ? F.grep.text : S.search)}">
@@ -155,6 +189,14 @@ const Folders = (() => {
     dd("#tb-view-dd", views);
     $("#tb-minor", el).addEventListener("click", () => Folders.toggleMinor());
     $("#tb-rules", el).addEventListener("click", async () => { if (await Twin.rulesDialog()) refresh(); });
+    const fin = $("#fl-filter", el);
+    fin.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); setNameFilter(fin.value); }
+      else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); fin.value = filterText(); fin.blur(); }
+    });
+    fin.addEventListener("change", () => setNameFilter(fin.value));
+    if ($("#fl-filter-x", el)) $("#fl-filter-x", el).addEventListener("click", () => setNameFilter(""));
+    $("#fl-filter-dd", el).addEventListener("click", (e) => { const r = e.currentTarget.parentElement.getBoundingClientRect(); filterMenu(r.left, r.bottom + 2); });
     $("#tb-cr", el).addEventListener("click", () => copySel("lr"));
     $("#tb-cl", el).addEventListener("click", () => copySel("rl"));
     $("#tb-del", el).addEventListener("click", deleteSel);
@@ -255,7 +297,7 @@ const Folders = (() => {
     const newer = n.newer === (s === "l" ? "left" : "right");
     const gh = !dir && F.grep && F.grep.hits && F.grep.hits.get(n.id);
     const hit = gh ? (gh[s] ? `<span class="hit" title="${gh[s]} line(s) hold “${esc(F.grep.done)}” - first at line ${gh[s + "l"]}${gh.line ? ": " + esc(gh.line) : ""}">${gh[s]}</span>` : '<span class="hit none" title="Not on this side">0</span>') : "";
-    return `<div class="nm" style="padding-left:${8 + d * 16}px" title="${esc(x.rel)}">${tw}<span class="ic${dir ? " dir" : ""}">${dir ? ICON_DIR : ICON_FILE}</span><span class="tx">${esc(name)}</span>${hit}</div>` +
+    return `<div class="nm" style="padding-left:${8 + d * 16}px" title="${esc(x.rel)}">${tw}<span class="ic${dir ? " dir" : ""}">${dir ? ICON_DIR : ICON_FILE}</span><span class="tx">${esc(name)}</span>${n.arc ? '<span class="zipb" title="A zip file, shown as a folder: what is inside is compared, read only">zip</span>' : ""}${hit}</div>` +
       `<div class="num">${dir ? "" : fmtSize(x.size)}</div><div class="tm${newer ? " newer" : ""}" ${newer ? 'title="Newer"' : ""}>${fmtTime(x.mtime)}</div>`;
   }
   function rowHtml(i) {
@@ -268,7 +310,8 @@ const Folders = (() => {
     if (!F.res) return;
     const c = F.res.counts;
     status(`<b>${c.files}</b> files · <span style="color:var(--diff)">${c.different} different</span> · <span style="color:var(--orph)">${c.left_only} left only</span> · ` +
-      `<span style="color:var(--orph)">${c.right_only} right only</span> · ${c.identical} identical${c.minor ? ` (${c.minor} minor)` : ""}`,
+      `<span style="color:var(--orph)">${c.right_only} right only</span> · ${c.identical} identical${c.minor ? ` (${c.minor} minor)` : ""}` +
+      (filterText() ? ` · <span style="color:var(--acc)" title="Only files that pass the filter are compared">filter ${esc(filterText())}</span>` : ""),
     `${F.sel.size ? F.sel.size + " selected · " : ""}${F.rows.length} shown · compared in ${F.res.took}s${F.res.errors.length ? ` · <span style="color:var(--diff)">${F.res.errors.length} unreadable</span>` : ""}`);
   }
 
@@ -402,12 +445,17 @@ const Folders = (() => {
       { label: "Copy to the left", key: "Ctrl+Shift+←", run: () => copySel("rl"), disabled: !F.sel.size },
       { label: "Delete…", key: "Del", run: deleteSel, disabled: !F.sel.size },
       "-",
-      { label: "Open the left file", run: () => openExt(n, "l"), disabled: !(n && n.l) },
-      { label: "Open the right file", run: () => openExt(n, "r"), disabled: !(n && n.r) },
+      { label: "Open the left file in the editor", key: "Ctrl+E", run: () => Twin.editFile(join(F.res.left, n.l.rel)), disabled: !(n && n.l && n.kind === "file") },
+      { label: "Open the right file in the editor", run: () => Twin.editFile(join(F.res.right, n.r.rel)), disabled: !(n && n.r && n.kind === "file") },
+      { label: "Open the left file in its program", run: () => openExt(n, "l"), disabled: !(n && n.l) },
+      { label: "Open the right file in its program", run: () => openExt(n, "r"), disabled: !(n && n.r) },
+      { label: "Show the left one in its folder", run: () => Twin.revealFile(join(F.res.left, n.l.rel)), disabled: !(n && n.l) },
+      { label: "Show the right one in its folder", run: () => Twin.revealFile(join(F.res.right, n.r.rel)), disabled: !(n && n.r) },
       { label: "Copy the left path", run: () => clip(n && n.l && join(F.res.left, n.l.rel)), disabled: !(n && n.l) },
       { label: "Copy the right path", run: () => clip(n && n.r && join(F.res.right, n.r.rel)), disabled: !(n && n.r) },
       "-",
       { label: "Expand all", run: () => expandAll(true) }, { label: "Collapse all", run: () => expandAll(false) },
+      "-", { label: "Sync the folders…", run: () => syncDialog() }, { label: "Save as patch…", run: () => savePatch() },
     ];
     menu(e.clientX, e.clientY, items);
   }
@@ -468,6 +516,64 @@ const Folders = (() => {
       F.sel.clear(); await refresh(true);
     } catch (e) { fail(e); refresh(true); }
   }
+  /** Every file that differs as one unified diff (DIF-14). */
+  async function savePatch() {
+    if (!F.res) return;
+    try {
+      const r = await api("patch", { kind: "folder", left: F.res.left, right: F.res.right, rules: S.rules, structure: S.structure }, { label: "Writing the patch…" });
+      if (!r.files) return toast("No differences - nothing to put in a patch.");
+      const nm = (p) => p.split(/[\\/]/).filter(Boolean).pop() || "folder";
+      Twin.download(`${nm(F.res.left)}_vs_${nm(F.res.right)}.patch`, r.text, "text/x-diff");
+      toast(`Patch saved to your downloads: ${r.files} file(s)${r.binary ? `, ${r.binary} binary (named only)` : ""}.`);
+    } catch (e) { fail(e); }
+  }
+
+  /** Sync (OPS-08): pick a direction, see every copy and delete first, untick what should stay, run as one undo. */
+  const SYNC = [["mirror_lr", "Mirror left → right", "the right becomes like the left: differing and left-only items copied, right-only items deleted"],
+    ["update_lr", "Update right →", "copy to the right what is newer or only on the left; nothing deleted"],
+    ["update_both", "Update both ↔", "the newer file wins on each side; one-side items copied across; nothing deleted"],
+    ["update_rl", "← Update left", "copy to the left what is newer or only on the right; nothing deleted"],
+    ["mirror_rl", "← Mirror right → left", "the left becomes like the right: differing and right-only items copied, left-only items deleted"]];
+  async function syncDialog(mode) {
+    if (!F.res) return;
+    mode = mode || store.get("syncMode", "update_lr");
+    let plan = null;
+    const body = `<div class="sync-modes">${SYNC.map(([k, l, d]) => `<label class="chk" title="${esc(d)}"><input type="radio" name="sm" value="${k}" ${k === mode ? "checked" : ""}> <span>${esc(l)}</span></label>`).join("")}</div>
+      <div id="sy-desc" class="muted"></div><div id="sy-sum" class="sy-sum"></div><div id="sy-list" class="sy-list"><div class="empty-note"><span class="spin"></span>Working out what to do…</div></div>
+      <p class="muted">Files that would be overwritten or deleted go to the backup first: Edit ▸ Undo puts the whole sync back.</p>`;
+    const load = async (d) => {
+      const m = $("input[name=sm]:checked", d).value; store.set("syncMode", m);
+      $("#sy-desc", d).textContent = SYNC.find((x) => x[0] === m)[2] + ".";
+      $("#sy-list", d).innerHTML = '<div class="empty-note"><span class="spin"></span>Working out what to do…</div>';
+      try {
+        plan = await api("syncplan", { left: F.res.left, right: F.res.right, rules: S.rules, structure: S.structure, mode: m }, { quiet: true });
+      } catch (e) { $("#sy-list", d).innerHTML = `<div class="empty-note">${esc(e.message)}</div>`; return; }
+      const A = plan.actions, cp = A.filter((a) => a.act === "copy"), dl = A.filter((a) => a.act === "delete");
+      $("#sy-sum", d).innerHTML = A.length ? `<b>${cp.filter((a) => a.dir === "lr").length}</b> to copy →, <b>${cp.filter((a) => a.dir === "rl").length}</b> to copy ←, <b style="color:var(--diff)">${dl.length}</b> to delete${plan.skipped.length ? ` · ${plan.skipped.length} left alone (see the end of the list)` : ""}` : "Nothing to do: the folders already agree for this direction.";
+      const row = (a, i) => {
+        const p = a.act === "delete" ? a.rel : (a.dir === "lr" ? a.l : a.r);
+        const what = a.act === "delete" ? `<span class="sy-del">delete ${a.side === "l" ? "left" : "right"}</span>` : `<span class="sy-cp">${a.dir === "lr" ? "copy →" : "← copy"}</span>`;
+        return `<label class="sy-row"><input type="checkbox" data-i="${i}" checked><span class="sy-what">${what}</span><span class="sy-p" title="${esc(p)}">${esc(p)}${a.kind === "dir" ? "/" : ""}</span><span class="muted">${esc(a.why)}</span></label>`;
+      };
+      $("#sy-list", d).innerHTML = A.map(row).join("") + plan.skipped.map((x) => `<div class="sy-row sy-skip"><span></span><span class="sy-what muted">left alone</span><span class="sy-p">${esc(x.l || x.r)}</span><span class="muted">${esc(x.why)}</span></div>`).join("");
+    };
+    const v = await modal("Sync the folders", body, [{ label: "Cancel", value: null }, { label: "Run the sync", value: "go", cls: "primary" }], {
+      wide: true,
+      onOpen: (d) => { $$("input[name=sm]", d).forEach((r) => r.addEventListener("change", () => load(d))); load(d); },
+      collect: (d, v) => v ? $$("#sy-list input[type=checkbox]", d).filter((c) => c.checked).map((c) => +c.dataset.i) : null,
+    });
+    if (!v || !plan) return;
+    const acts = v.map((i) => plan.actions[i]);
+    if (!acts.length) return toast("Nothing ticked - nothing done.");
+    const del = acts.filter((a) => a.act === "delete").length;
+    if (del && !(await Twin.confirmBox("Sync", `<p>${acts.length - del} item(s) will be copied and <b>${del} deleted</b>. Deleted items go to the backup (Undo puts them back).</p>`, "Run the sync", "warn"))) return;
+    try {
+      const r = await api("sync", { left: F.res.left, right: F.res.right, rules: S.rules, actions: acts, title: SYNC.find((x) => x[0] === plan.mode)[1] }, { label: "Syncing…" });
+      toast(`Sync done: ${r.copied} file(s) copied, ${r.deleted} item(s) deleted.${r.missing.length ? ` ${r.missing.length} were gone.` : ""} Edit ▸ Undo puts it back.`);
+      Twin.emit("changed");
+    } catch (e) { fail(e); refresh(true); }
+  }
+
   async function reportDialog() {
     if (!F.res) return;
     const v = await modal("Report", `<div class="form"><label>Entries</label><select id="rp-f">${Object.entries(S.info.filters).map(([k, l]) =>
@@ -517,6 +623,12 @@ const Folders = (() => {
     if (ctrl && e.shiftKey && e.key.toLowerCase() === "f") { e.preventDefault(); return api_.findText(); }
     if (ctrl && e.key.toLowerCase() === "f") { e.preventDefault(); const f = $("#fl-find", F.el); if (f) { f.focus(); f.select(); } return; }
     if (ctrl && e.key.toLowerCase() === "s") { e.preventDefault(); return Twin.saveSession(); }
+    if (ctrl && e.shiftKey && e.key.toLowerCase() === "l") { e.preventDefault(); return api_.focusFilter(); }
+    if (ctrl && !e.shiftKey && e.key.toLowerCase() === "e" && !inInput) {
+      e.preventDefault();
+      const r = F.rows[F.cur]; if (!r || r.n.kind !== "file") return toast("Select a file first.", true);
+      return Twin.editFile(r.n.l ? join(F.res.left, r.n.l.rel) : join(F.res.right, r.n.r.rel));
+    }
     if (inInput) return;
     if (ctrl && e.shiftKey && e.key === "ArrowRight") { e.preventDefault(); return copySel("lr"); }
     if (ctrl && e.shiftKey && e.key === "ArrowLeft") { e.preventDefault(); return copySel("rl"); }
@@ -541,12 +653,14 @@ const Folders = (() => {
 
   Twin.VIEWS.folders = { mount, unmount, key: keyDown };
   const api_ = { compare, refresh, fileMatch, fresh, use(st) { F = st; }, state: () => F,
-    setFilter, setStructure, expandAll, selectWhere, copySel, deleteSel, reportDialog,
+    setFilter, setStructure, expandAll, selectWhere, copySel, deleteSel, reportDialog, savePatch, syncDialog,
     toggleAlways() { S.alwaysFolders = !S.alwaysFolders; store.set("alwaysFolders", S.alwaysFolders); if (F.res) { rebuild(); if (F.el) mount(null, F.el); } },
     toggleMinor() { S.rules.minor_is_same = !S.rules.minor_is_same; store.set("rules", S.rules); if (F.res) refresh(true); },
     grep,
     findText() { const b = F.el && $("#fl-text", F.el); if (b && !F.grep) b.click(); const f = F.el && $("#fl-find", F.el); if (f) { f.focus(); f.select(); } },
     find() { const f = F.el && $("#fl-find", F.el); if (f) { f.focus(); f.select(); } },
+    focusFilter() { const f = F.el && $("#fl-filter", F.el); if (f) { f.focus(); f.select(); } },
+    setNameFilter, filterMenu,
     openSelected() { const i = F.cur >= 0 ? F.cur : F.rows.findIndex((r) => F.sel.has(key(r.n)) && r.n.kind === "file");
       if (i < 0 || F.rows[i].n.kind !== "file") return toast("Select a file first.", true); openRow(i); },
     hasResult: () => !!F.res,

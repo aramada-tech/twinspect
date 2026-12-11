@@ -25,7 +25,9 @@ def _rules(a) -> Rules:
     if a.exclude:
         d["excludes"] = Rules().excludes + a.exclude
     if a.include:
-        d["includes"] = a.include
+        d["includes"] = [x.strip() for v in a.include for x in v.split(";") if x.strip()]
+    if getattr(a, "no_zip", False):
+        d["open_archives"] = False
     for k in ("ignore_space_change", "ignore_all_space", "ignore_case", "ignore_blank_lines", "ignore_trailing",
               "ignore_comments"):
         if getattr(a, k, False):
@@ -50,7 +52,7 @@ def _rule_args(p):
     p.add_argument("--method", choices=["content", "quick"], default="content",
                    help="content = byte by byte (default); quick = size and time")
     p.add_argument("--exclude", action="append", default=[], help="name pattern to leave out (repeatable)")
-    p.add_argument("--include", action="append", default=[], help="only files matching (repeatable)")
+    p.add_argument("--include", action="append", default=[], help="file filter: only files matching; -PAT leaves PAT out (write --include=-PAT); ; splits several (repeatable)")
     p.add_argument("--ignore-space-change", dest="ignore_space_change", action="store_true")
     p.add_argument("--ignore-all-space", dest="ignore_all_space", action="store_true")
     p.add_argument("--ignore-trailing", dest="ignore_trailing", action="store_true")
@@ -150,6 +152,8 @@ def main(argv=None) -> int:
             ap.add_argument("right")
             ap.add_argument("--filter", default="diffs", choices=list(F.FILTERS))
             ap.add_argument("--flat", action="store_true", help="ignore folder structure (pair files by name)")
+            ap.add_argument("--no-zip", dest="no_zip", action="store_true",
+                            help="compare zip files as files, not as folders")
             ap.add_argument("--files-only", dest="files_only", action="store_true",
                             help="only compare files: folders without files are left out")
             ap.add_argument("--report", help="write an HTML report here")

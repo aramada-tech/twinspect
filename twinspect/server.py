@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import secrets
 import shutil
 import subprocess
@@ -18,7 +19,7 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import folders as F
-from . import ops, report, textdiff, textio, xmlcompare
+from . import archive, hexdiff, ops, patch, report, tablediff, textdiff, textio, xmlcompare
 from .rules import TEXT_PRESETS, Rules, DEFAULT_EXCLUDES
 from .sessions import Sessions
 from .version import FULL, PRODUCT
@@ -83,12 +84,14 @@ class App:
         if not path:
             return {"path": "", "lines": [], "exists": False, "binary": False, "eol": "\n", "encoding": "utf-8",
                     "final_newline": True, "mtime": None, "size": 0}
-        if not os.path.isfile(path):
+        st = archive.stat(path)
+        if not st or st.get("dir"):
             return {"path": path, "lines": [], "exists": False, "binary": False, "eol": "\n", "encoding": "utf-8",
                     "final_newline": True, "mtime": None, "size": 0}
         t = textio.read_text(path)
-        t.update({"path": os.path.abspath(path), "exists": True, "mtime": os.path.getmtime(path),
-                  "eol_name": textio.eol_name(t["eol"])})
+        zipped = archive.inside_archive(path)
+        t.update({"path": path if zipped else os.path.abspath(path), "exists": True, "mtime": st["mtime"],
+                  "eol_name": textio.eol_name(t["eol"]), "readonly": zipped})
         return t
 
     def r_filediff(self, a):
@@ -153,10 +156,10 @@ class App:
             if not isinstance(p, str) or not p:
                 continue
             q = _clean(p)
-            try:
-                st = os.stat(q)
-                out[p] = {"exists": os.path.isfile(q), "mtime": st.st_mtime, "size": st.st_size}
-            except OSError:
+            st = archive.stat(q)
+            if st:
+                out[p] = {"exists": not st.get("dir"), "mtime": st["mtime"], "size": st["size"]}
+            else:
                 out[p] = {"exists": False, "mtime": None, "size": None}
         return out
 
@@ -220,13 +223,102 @@ class App:
         except ValueError as e:
             return {"error": str(e)}
 
+    # ---------------------------------------------------------------- patch, hex, table, sync, editor
+    def r_patch(self, a):
+        """A unified diff of a file pair, or of every differing file of a folder compare (DIF-14)."""
+        ctx = int(a.get("context", 3) or 0)
+        if a.get("kind") == "folder":
+            res = F.compare(_clean(a["left"]), _clean(a["right"]), Rules.from_dict(a.get("rules")),
+                            a.get("structure") or "tree", self.comparer)
+            return patch.folder_patch(res, a.get("rules"), ctx)
+        lp, rp = _clean(a.get("left")), _clean(a.get("right"))
+        return {"text": patch.file_patch(lp, rp, a.get("lname"), a.get("rname"), ctx), "files": 1}
+
+    def r_hex(self, a):
+        return hexdiff.chunk(_clean(a.get("left")), _clean(a.get("right")), a.get("offset", 0), a.get("length", 4096))
+
+    def r_hexnext(self, a):
+        return hexdiff.next_diff(_clean(a.get("left")), _clean(a.get("right")), a.get("offset", 0), int(a.get("dir", 1)))
+
+    def r_hexsummary(self, a):
+        return hexdiff.summary(_clean(a.get("left")), _clean(a.get("right")))
+
+    def r_table(self, a):
+        """Two tables (CSV / Excel) compared row by row (TBL-01)."""
+        try:
+            return tablediff.compare_files(_clean(a.get("left")), _clean(a.get("right")), a.get("keys") or None,
+                                           a.get("opts") or {}, a.get("lsheet"), a.get("rsheet"), a.get("delimiter"),
+                                           a.get("header", True) is not False)
+        except tablediff.TableError as e:
+            return {"error": str(e)}
+
+    def r_tablecsv(self, a):
+        res = self.r_table(a)
+        if res.get("error"):
+            return res
+        return {"csv": tablediff.to_csv(res)}
+
+    def r_syncplan(self, a):
+        """What a sync would copy and delete (OPS-08); nothing is changed."""
+        rules = Rules.from_dict(a.get("rules"))
+        res = F.compare(_clean(a["left"]), _clean(a["right"]), rules, a.get("structure") or "tree", self.comparer)
+        out = ops.sync_plan(res["root"], a.get("mode") or "", rules)
+        out.update({"left": res["left"], "right": res["right"]})
+        return out
+
+    def r_sync(self, a):
+        with self.lock:
+            return ops.sync(_clean(a["left"]), _clean(a["right"]), a.get("actions") or [], Rules.from_dict(a.get("rules")),
+                            self.journal, a.get("title") or "Sync")
+
+    def r_reveal(self, a):
+        """Show a file in its folder (Explorer / Finder / the file manager) (UI-17)."""
+        p = _clean(a.get("path"))
+        sp = archive.split(p)
+        if sp:
+            p = sp[0]
+        if not os.path.exists(p):
+            raise FileNotFoundError(p)
+        reveal(p)
+        return {"shown": p}
+
+    def r_edit(self, a):
+        """Open a file in the user's editor, at a line when the editor takes one (UI-17)."""
+        p = self._real(_clean(a.get("path")))
+        cmd = editor_cmd(a.get("editor") or "", p, a.get("line"))
+        if not cmd:
+            open_path(p)
+            return {"opened": p, "with": "its program"}
+        try:
+            subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)  # noqa: S603 - the user's editor
+        except OSError as e:
+            return {"error": f"The editor could not be started: {cmd[0]} ({e.strerror or e}). Check Tools ▸ Editor."}
+        return {"opened": p, "with": cmd[0]}
+
+    def _real(self, p: str) -> str:
+        """A file inside a zip is copied out (read only) so a program can open it."""
+        sp = archive.split(p)
+        if not sp:
+            if not os.path.exists(p):
+                raise FileNotFoundError(p)
+            return p
+        import hashlib
+        import stat as _st
+        d = os.path.join(self.home, "from_zip", hashlib.sha1(p.encode("utf-8")).hexdigest()[:12])
+        os.makedirs(d, exist_ok=True)
+        out = os.path.join(d, os.path.basename(sp[1]) or "file")
+        if os.path.exists(out):
+            os.chmod(out, _st.S_IWRITE | _st.S_IREAD)
+        with open(out, "wb") as f:
+            f.write(archive.read(p))
+        os.chmod(out, _st.S_IREAD)
+        return out
+
     def r_pick(self, a):
         return pick(a.get("kind") or "folder", _clean(a.get("start")), a.get("title") or "")
 
     def r_open(self, a):
-        p = _clean(a.get("path"))
-        if not os.path.exists(p):
-            raise FileNotFoundError(p)
+        p = self._real(_clean(a.get("path")))
         open_path(p)
         return {"opened": p}
 
@@ -242,6 +334,49 @@ def open_path(p: str) -> None:
         subprocess.Popen(["open", p])
     else:
         subprocess.Popen(["xdg-open", p], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def reveal(p: str) -> None:
+    if os.name == "nt":
+        subprocess.Popen(f'explorer /select,"{os.path.normpath(p)}"')  # noqa: S602,S607 - shows the user's own file
+    elif sys.platform == "darwin":
+        subprocess.Popen(["open", "-R", p])
+    else:
+        subprocess.Popen(["xdg-open", p if os.path.isdir(p) else os.path.dirname(p)],
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def editor_cmd(editor: str, path: str, line=None) -> list | None:
+    """The command that opens path in the editor; None = the file's own program. `editor` is a program (VS Code,
+    Notepad++, Sublime, Vim... get their own line option) or a command with {path} and {line}."""
+    import shlex
+    ed = (editor or "").strip()
+    if not ed:
+        return None
+    try:
+        line = int(line) if line not in (None, "") else None
+    except (TypeError, ValueError):
+        line = None
+    if "{path}" in ed:
+        parts = shlex.split(ed, posix=os.name != "nt")
+        parts = [x.strip('"') if os.name == "nt" else x for x in parts]
+        return [x.replace("{path}", path).replace("{line}", str(line or 1)) for x in parts]
+    prog = ed.strip('"')
+    base = re.split(r"[\\/]", prog)[-1].lower()
+    base = base[:-4] if base.endswith((".exe", ".cmd", ".bat")) else base
+    if not line:
+        return [prog, path]
+    if base in ("code", "code-insiders", "codium", "cursor"):
+        return [prog, "-g", f"{path}:{line}"]
+    if base in ("notepad++",):
+        return [prog, f"-n{line}", path]
+    if base in ("subl", "sublime_text", "zed"):
+        return [prog, f"{path}:{line}"]
+    if base in ("vim", "gvim", "nvim", "nano", "emacs", "micro", "kate", "gedit"):
+        return [prog, f"+{line}", path]
+    if base in ("idea", "idea64", "pycharm", "pycharm64", "clion", "clion64"):
+        return [prog, "--line", str(line), path]
+    return [prog, path]
 
 
 _DIALOG = {

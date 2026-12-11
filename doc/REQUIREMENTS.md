@@ -7,21 +7,22 @@ that no test proves.
 
 Rows marked *browser* are proved by the browser run on the made-up demo (`demo/make_demo.py`), not by the gate.
 
-**Total: 68 requirements.**
+**Total: 76 requirements.**
 
 | Area | Count |
 |---|---|
-| Folder compare (CMP) | 13 |
-| File compare (DIF) | 12 |
+| Folder compare (CMP) | 15 |
+| File compare (DIF) | 15 |
 | XML compare (XML) | 9 |
 | Search (SRCH) | 1 |
-| File operations (OPS) | 7 |
-| Window (UI) | 16 |
+| File operations (OPS) | 8 |
+| Window (UI) | 17 |
 | Security (SEC) | 2 |
 | Command line (CLI) | 3 |
+| Tables (TBL) | 1 |
 | Report (RPT) | 1 |
 | MCP server (MCP) | 4 |
-| **Total** | **68** |
+| **Total** | **76** |
 
 ## Folder compare
 
@@ -40,6 +41,8 @@ Rows marked *browser* are proved by the browser run on the made-up demo (`demo/m
 | CMP-11 | v1 | Rule "Comments in C-style code" (off by default): in C-style source files, found by extension (.c, .h, .cpp, .java, .js, ...), /\* \*/ and // comments SHALL be left out of the compare, strings and character literals kept. A file that differs only in comments SHALL be minor with the reason "comments"; in the file view, a changed comment and a line that holds only a comment SHALL be minor rows. Other files SHALL compare as before. | Proposed; awaiting confirmation. |
 | CMP-12 | v1 | Structure `files` ("Only compare files") SHALL compare as the folder tree but leave out every folder that holds no file below it, on either side, so a folder differs only by its files; the command line takes `--files-only`. | Proposed; awaiting confirmation. |
 | CMP-13 | v1 | Rule "Ignore text matching": regular expressions (one per line) whose matches SHALL be left out of every line before text files are compared, in folders, the file view and the command line (`--ignore-text`, `--ignore-preset`); a file that differs only there SHALL be minor with the reason "ignored text (patterns)". Ready-made patterns SHALL be offered: dates (with an optional time), times, whole "generated / created ... on / by" lines, version-control stamps. A pattern that is not valid SHALL be skipped. | Proposed; awaiting confirmation. |
+| CMP-14 | v1 | File filter: a Filter box in the folder toolbar, right after Report, SHALL take name patterns split by `;` (e.g. `*.c;*.h`); only files matching one SHALL be compared, `-name` or `!name` SHALL leave matching files and folders out (`-build/` folders only), `*` / `*.*` / empty = every file. While it keeps only some files, a folder left with no file SHALL be hidden. Enter applies, Esc undoes the typing, ✕ clears; the box is marked while a filter is on, the status bar names it, ready-made and recent filters are offered (▾), Ctrl+Shift+L goes to it, its tooltip names the leave-out forms, and the filter is kept with the rules (sessions, next start). The same patterns SHALL work in the rules dialog, `--include` and the MCP rules. | Proposed; awaiting confirmation. |
+| CMP-15 | v1 | Zip files (.zip, .jar, .war, .ear, .whl, .nupkg, .vsix, .apk) SHALL be compared as folders (rule "Open zip files as folders", on by default): their contents paired by path, a file inside identical when its size and CRC agree, else the text rules decide minor or different; a zip on one side only lists its contents as one-sided. Excludes and the file filter apply inside. A zip that cannot be read SHALL be compared as a file. A file inside a zip SHALL open in the file view, marked "in a zip, read only"; editing, saving, copying and deleting inside a zip SHALL be refused. | Proposed; awaiting confirmation. |
 
 ## File compare
 
@@ -56,6 +59,9 @@ Rows marked *browser* are proved by the browser run on the made-up demo (`demo/m
 | DIF-10 | v1 | *browser* The button "↩ Wrap" (Alt+Z) SHALL fold long lines inside both panes, so nothing scrolls left and right: each row SHALL be as high as its longer side needs, both sides staying level, and SHALL fold again when the window changes size. Selecting, editing, copying and next / previous SHALL work as without it. The choice SHALL be kept for the next files opened. | Proposed; awaiting confirmation. |
 | DIF-11 | v1 | *browser* The strip between the two sides SHALL hold a map of the whole compare: a mark per difference (orange changed, red only left, green only right), the current one framed, the part in view as a grey box. A click on a mark SHALL go to that difference, a click elsewhere or a drag SHALL scroll there, and the tooltip SHALL name the difference ("Difference 3 of 12 · left line 150 · right line 150"; in the XML table the element). Beside the map, each changed row on screen SHALL be marked in its colour; a click on it SHALL make its difference the current one. The XML table SHALL show its place as "3 of 11". | Proposed; awaiting confirmation. |
 | DIF-12 | v1 | *browser* Next (F8) at the last difference, or Prev at the first, SHALL say so and stay; pressed again, it SHALL open the next (previous) file on both sides that differs, in the folder session's order, closing the tab it leaves when that has nothing unsaved. Without a folder compare it SHALL only say so. | Proposed; awaiting confirmation. |
+| DIF-13 | v1 | *browser* In the file view, Ctrl+F (or ⌕ Find) SHALL open a find bar over both files: the lines that hold the text counted ("3 of 12 line(s)"), every match on screen marked, Enter / F3 next, Shift+Enter / Shift+F3 previous, match case and whole word options, "not found" shown, Esc closes. Ctrl+G SHALL go to a line of the left or right file and select it. A line hidden by Only changes SHALL be shown when found or gone to. | Proposed; awaiting confirmation. |
+| DIF-14 | v1 | Save as patch SHALL write a unified diff (as git and patch read it) of the file pair (file view: More ▾, Tools menu) or of every file that differs in the folder compare (deleted files against /dev/null, new files from /dev/null, binary files named only), with the files as they are on disk; the folder patch SHALL apply with `git apply`. | Proposed; awaiting confirmation. |
+| DIF-15 | v1 | Binary files SHALL show side by side as bytes: offset, 16 bytes in hex and as text per side, differing bytes and rows marked, bytes past the shorter file's end counted as different. Bytes SHALL be read as the view needs them; Next / Prev SHALL go to the next / previous run of differing bytes (found by the server, so any size stays quick), the status bar SHALL give how many bytes differ and where the first is, Ctrl+G SHALL go to an offset (hex or decimal). | Proposed; awaiting confirmation. |
 | DIF-07 | v1 | *browser* A click SHALL select a line, Shift+click or Shift+↑/↓ a range, Esc clears; double-click edits. Copy to right / Copy to left (toolbar, Alt+→ / Alt+←, right-click "Copy this line / the N selected lines") SHALL copy exactly the selected lines - replacing the other side's lines in those rows, inserting where it has none; with nothing selected, the current difference. The gutter arrows copy a whole difference. Every copy is undoable and saved only by Save. | Proposed; awaiting confirmation. |
 
 ## XML compare
@@ -89,6 +95,7 @@ Rows marked *browser* are proved by the browser run on the made-up demo (`demo/m
 | OPS-05 | v1 | An edited file SHALL save in its own format. A file changed on disk since it was opened SHALL be refused. A file missing on one side SHALL be created by Save. | Proposed; awaiting confirmation. |
 | OPS-06 | v1 | The last 50 operations SHALL be kept; older backups are removed. | Proposed; awaiting confirmation. |
 | OPS-07 | v1 | Named sessions (both paths, the rules, the filter, the layout) and the 15 most recent pairs SHALL be kept in the user's Twinspect folder (`~/.twinspect`, or `TWINSPECT_HOME`). | Proposed; awaiting confirmation. |
+| OPS-08 | v1 | Sync the folders (Actions menu, right-click): one of mirror left → right, update right, update both (newer wins), update left, mirror right → left SHALL first list every copy and delete it would do (folders on one side as one item, zips as one file, differing files that are not newer on the copying side left alone), each with a box to untick; Run SHALL do the ticked ones as one operation that one Undo puts back, asking first when something is deleted. | Proposed; awaiting confirmation. |
 
 ## Window
 
@@ -110,6 +117,7 @@ Rows marked *browser* are proved by the browser run on the made-up demo (`demo/m
 | UI-14 | v1 | *browser* The window SHALL hold several sessions side by side as tabs, each a folder compare or a file compare with its own paths, filter, view, folder state and open file tabs. A file opened from a folder session SHALL open inside that session (its own tab row: Folders and its files). A new session (+, or Session menu) SHALL be a folder or a file compare; a new session given two files becomes a file session, folders typed into a file session open a session of their own. A session SHALL be named after what it compares; switching SHALL bring back its paths and tabs; closing one with unsaved files SHALL ask first; files open in any session SHALL be watched (UI-11). | Proposed; awaiting confirmation. |
 | UI-15 | v1 | *browser* A menu bar SHALL offer Session (new folder / file compare, save, saved and recent, close tab / session), Actions (compare, refresh, refresh everything, copy right / left, delete, compare the selected files, swap), Edit (undo, history, select all / differences / orphans, clear), Search (find a name, next / previous difference), View (filters, the three views, always show folders, minor, expand / collapse, light / dark), Tools (rules, report, history) and Help (shortcuts, about). Each entry SHALL do what its button or key does and SHALL be greyed where it does not apply to the shown tab. | Proposed; awaiting confirmation. |
 | UI-16 | v1 | *browser* The mouse wheel SHALL scroll both files wherever the pointer is on the compare (either side, the strip between them, the file headers; in the XML table the map too). PageUp / PageDown, Home / End and ↑ / ↓ (nothing selected) SHALL scroll the file tab wherever the focus is, also right after a toolbar button; in the XML table they move the selected row by a page, to the first or the last. | Proposed; awaiting confirmation. |
+| UI-17 | v1 | Tools ▸ Editor SHALL name the program files open in (empty = each file's own program; ready choices; any command with {path} and {line}). Open in the editor (Ctrl+E, right-click in the folder list and in the file view, More ▾) SHALL open the file at the current line for VS Code, Notepad++, Sublime, Vim, Emacs and JetBrains IDEs; Show in its folder SHALL open the file manager with the file selected. A file inside a zip SHALL be copied out read only first. | Proposed; awaiting confirmation. |
 
 ## Security
 
@@ -134,6 +142,12 @@ Rows marked *browser* are proved by the browser run on the made-up demo (`demo/m
 | MCP-02 | v1 | Tools SHALL answer briefly: compare_folders (counts, then one line per file under a filter with a mark and the newer side), diff_files (a unified diff, as git), xml_compare (changes with their path, or the side-by-side table of XML-07, only differences by default), search_text (files that hold a text, lines per side, first line). Every tool SHALL take the comparison rules (CMP-13 presets included) and a limit; longer answers SHALL be cut with a note of how many more. | Proposed; awaiting confirmation. |
 | MCP-03 | v1 | No MCP tool SHALL copy, delete or save: the compared folders SHALL be unchanged after any call. A wrong path, filter, preset or pattern SHALL be an error answer (isError), never a stopped server; an unknown tool SHALL be a JSON-RPC error. | Proposed; awaiting confirmation. |
 | MCP-04 | v1 | open_in_window SHALL start the Twinspect window on two folders or two files for a person to review, and refuse a folder against a file. | Proposed; awaiting confirmation. |
+
+## Tables
+
+| ID | Ver | Requirement | Status |
+|---|---|---|---|
+| TBL-01 | v1 | CSV, TSV and Excel files (.csv .tsv .tab .xlsx .xlsm; Excel read without any add-on) SHALL open as two tables side by side (Table / Text switch; Excel only as a table): columns paired by header name, rows paired by a chosen key column (the same key = the same row, wherever it is) or by order (equal rows matched, changed rows paired by likeness), changed cells marked, rows on one side only coloured; options header row, ignore case, trim spaces, numbers by value (1.0 = 1); a sheet to pick on each side (the same name by default); filter rows, Only changes, Next / Prev, Save as CSV (status and both values of each column). | Proposed; awaiting confirmation. |
 
 ## Report
 

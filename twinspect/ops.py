@@ -15,7 +15,7 @@ import time
 import uuid
 
 from .rules import Rules
-from . import textio
+from . import archive, textio
 
 KEEP_OPS = 50
 
@@ -25,10 +25,12 @@ class OpError(Exception):
 
 
 def inside(root: str, rel: str) -> str:
-    """root/rel, refused when it leaves root."""
+    """root/rel, refused when it leaves root or lies inside a zip (zip contents are read only)."""
     if not root:
         raise OpError("No folder given.")
     rel = (rel or "").replace("\\", "/")
+    if archive.inside_archive(rel):
+        raise OpError(f"{rel} is inside a zip file: what is in a zip is read only here.")
     if rel.startswith("/") or any(p == ".." for p in rel.split("/")) or os.path.isabs(rel) or ":" in rel:
         raise OpError(f"Path leaves the folder: {rel}")
     rel = rel.strip("/")
@@ -267,6 +269,8 @@ def save_text(path: str, lines: list, eol: str, encoding: str, final_newline: bo
     """Write an edited text file (its encoding, line ending and final newline kept); the old one is backed up.
     expect_mtime: refuse when the file changed on disk since it was opened."""
     journal = journal or Journal()
+    if archive.inside_archive(path):
+        raise OpError(f"{path} is inside a zip file: what is in a zip is read only here.")
     path = os.path.abspath(path)
     if expect_mtime is not None and os.path.isfile(path) and abs(os.path.getmtime(path) - expect_mtime) > 1e-3:
         raise OpError(f"{os.path.basename(path)} changed on disk since it was opened. Reload it first.")
@@ -286,3 +290,116 @@ def save_text(path: str, lines: list, eol: str, encoding: str, final_newline: bo
         journal.written(op)
         journal.commit(op)
     return {"op": op["id"], "path": path, "mtime": os.path.getmtime(path), "bytes": len(data)}
+
+
+# ------------------------------------------------------------------------------------------ sync (OPS-08)
+SYNC_MODES = {
+    "mirror_lr": "Make the right like the left (copy the left's differing and left-only items, delete right-only)",
+    "mirror_rl": "Make the left like the right (copy the right's differing and right-only items, delete left-only)",
+    "update_lr": "Update the right (copy what is newer or only on the left; nothing deleted)",
+    "update_rl": "Update the left (copy what is newer or only on the right; nothing deleted)",
+    "update_both": "Update both (the newer file wins on each side, one-side items copied across; nothing deleted)",
+}
+
+
+def sync_plan(root: dict, mode: str, rules: Rules | dict | None = None) -> dict:
+    """What a sync would do, from a folder compare's tree: {"actions": [...], "skipped": [...]}.
+
+    An action: {"act": "copy", "dir": "lr"|"rl", "l": rel|None, "r": rel|None, "kind", "why"} or
+    {"act": "delete", "side": "l"|"r", "rel", "kind", "why"}. A folder on one side only is one action. A zip
+    is copied as one file; nothing is ever written inside one."""
+    rules = rules if isinstance(rules, Rules) else Rules.from_dict(rules)
+    if mode not in SYNC_MODES:
+        raise OpError(f"Unknown sync mode '{mode}'. Known: {', '.join(SYNC_MODES)}")
+    actions, skipped = [], []
+
+    def differs(n):
+        st = n["status"]
+        return st in ("diff", "error") or (st == "minor" and not rules.minor_is_same)
+
+    def copy(n, d, why):
+        actions.append({"act": "copy", "dir": d, "l": (n.get("l") or {}).get("rel"), "r": (n.get("r") or {}).get("rel"),
+                        "kind": "file" if n.get("arc") else n["kind"], "why": why})
+
+    def delete(n, side, why):
+        actions.append({"act": "delete", "side": side, "rel": n[side]["rel"], "kind": "file" if n.get("arc") else n["kind"],
+                        "why": why})
+
+    def visit(n):
+        st, arc = n["status"], n.get("arc")
+        if st == "left_only":
+            if mode in ("mirror_lr", "update_lr", "update_both"):
+                copy(n, "lr", "only on the left")
+            elif mode == "mirror_rl":
+                delete(n, "l", "not on the right")
+            return
+        if st == "right_only":
+            if mode in ("mirror_rl", "update_rl", "update_both"):
+                copy(n, "rl", "only on the right")
+            elif mode == "mirror_lr":
+                delete(n, "r", "not on the left")
+            return
+        if n["kind"] == "dir" and not arc:
+            for c in n.get("children") or []:
+                visit(c)
+            return
+        if arc and st in ("same", "minor"):
+            return
+        if not (differs(n) or (arc and st != "same")):
+            return
+        newer = n.get("newer")
+        if mode == "mirror_lr" or (mode == "update_lr" and newer == "left"):
+            copy(n, "lr", "differs" + (", left newer" if newer == "left" else ""))
+        elif mode == "mirror_rl" or (mode == "update_rl" and newer == "right"):
+            copy(n, "rl", "differs" + (", right newer" if newer == "right" else ""))
+        elif mode == "update_both" and newer in ("left", "right"):
+            copy(n, "lr" if newer == "left" else "rl", f"{newer} newer")
+        else:
+            skipped.append({"l": (n.get("l") or {}).get("rel"), "r": (n.get("r") or {}).get("rel"),
+                            "why": "differs, not newer on the side to copy from" if newer else "differs, same time on both sides"})
+
+    for c in root.get("children") or []:
+        visit(c)
+    return {"mode": mode, "title": SYNC_MODES[mode], "actions": actions, "skipped": skipped}
+
+
+def sync(left: str, right: str, actions: list, rules: Rules | dict | None = None, journal: Journal | None = None,
+         title: str = "Sync") -> dict:
+    """Run the actions of a sync plan as one operation (one undo puts everything back)."""
+    rules = rules if isinstance(rules, Rules) else Rules.from_dict(rules)
+    journal = journal or Journal()
+    roots = {"l": left, "r": right}
+    plan = []
+    for a in actions:
+        if a.get("act") == "copy":
+            sk, dk = ("l", "r") if a.get("dir") == "lr" else ("r", "l")
+            srel = a.get(sk)
+            if not srel:
+                continue
+            plan.append(("copy", srel, inside(roots[sk], srel), inside(roots[dk], a.get(dk) or srel)))
+        elif a.get("act") == "delete" and a.get("side") in ("l", "r"):
+            p = inside(roots[a["side"]], a.get("rel") or "")
+            if os.path.realpath(p) == os.path.realpath(roots[a["side"]]):
+                raise OpError("The compared folder itself cannot be deleted.")
+            plan.append(("delete", a["rel"], p, None))
+    op = journal.begin("sync", f"{title}: {len(plan)} action(s)")
+    copied = deleted = 0
+    missing = []
+    try:
+        for kind, rel, s, d in plan:
+            if kind == "copy":
+                if not os.path.exists(s):
+                    missing.append(rel)
+                    continue
+                if os.path.isdir(s):
+                    copied += _copy_tree(journal, op, s, d, rel, rules)
+                else:
+                    _copy_file(journal, op, s, d)
+                    copied += 1
+            elif os.path.lexists(s):
+                journal.stash(op, s, move=True)
+                deleted += 1
+    finally:
+        journal.written(op)
+        journal.commit(op)
+    return {"op": op["id"], "title": op["title"], "copied": copied, "deleted": deleted, "missing": missing}

@@ -1,5 +1,36 @@
 # Developer changelog (why)
 
+## 0.1.0.009 - 2026-12-11
+
+- Asked: what the compare tool the user knows has that Twinspect lacks; then items 1, 3, 5, 7, 8, 9, 10 of that list.
+  - Find / go to line (DIF-13): the hits are computed over the rows in the page (a 100k-line file is one pass), the
+    marks use the CSS highlight API so the rendered text and the syntax colours are untouched; a row hidden by Only
+    changes switches it off. Browser only.
+  - Sync (OPS-08): ops.sync_plan reads the compare tree (no second scan rules of its own), ops.sync runs the
+    ticked actions in one journal operation so one Undo restores all; a one-sided folder is one action, a zip one
+    file. "Update" never copies a differing file whose source is not newer: listed as left alone.
+  - Patch (DIF-14): patch.py on difflib with the files as on disk (rules would make a patch that does not apply);
+    no "diff --git" header because git then wants mode lines for /dev/null; checked with `git apply` in the test.
+  - Bytes (DIF-15): hexdiff.py; the page asks for 4 KB pieces as it scrolls; next/previous difference found by the
+    server by halving 1 MB blocks; the scroll bar is scaled past 12 M px so any size scrolls.
+  - Tables (TBL-01): tablediff.py, stdlib only (csv; xlsx = zip + ElementTree: shared strings, inline strings,
+    booleans, sparse cells by reference). Order mode pairs a changed block by likeness, not position.
+  - Zip as folders (CMP-15): archive.py, path form `<zip>!/<inside>`; members compared by size + CRC without
+    unpacking, text rules only when that differs; textio / grep / hexdiff / patch read through it; ops.inside()
+    refuses any path into a zip, so copy, delete, save and sync cannot write there.
+  - Editor (UI-17): server.editor_cmd knows the line option of the common editors, else a {path} {line} command;
+    a file inside a zip is copied out read only to open it. Show in folder: explorer /select, open -R, xdg-open.
+- Asked: a filter to choose which files are compared (`*.c;*.h`). The engine had `includes` since 0.1.0.001 but
+  only inside the Rules dialog. Now a box on the folder toolbar edits the same `rules.includes` (so sessions,
+  the command line and MCP share it) and compares again on Enter / change. Leaving out was only possible through
+  the exclude list, which carries the defaults; instead an include entry `-x` / `!x` leaves x out
+  (Rules._name_filter, cached per list), `-x/` folders only, so one line in the box says it all. With only
+  positive patterns a one-sided folder that held nothing matching showed as an empty orphan: hidden now while
+  the filter keeps only some files (filter_tree and computeVis). First a box in the toolbar (it made the
+  toolbar wrap at 1366 px; from 1200 px the toolbar now keeps one line, the find box shrinks), then, asked, a full-width
+  bar under the toolbar, then, asked, back in the toolbar right after Report, wider (grows up to 520 px), tinted
+  while a filter is on. CMP-14.
+
 ## 0.1.0.008 - 2026-12-10
 
 - Reported: scrolling up / down not working. Reproduced: the wheel did nothing over the middle strip, the old

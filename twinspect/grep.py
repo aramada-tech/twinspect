@@ -26,12 +26,13 @@ def _matcher(text: str, case: bool, regex: bool, word: bool):
 
 def _hits(path: str, rx) -> tuple[int, int, str]:
     """(lines holding the text, first such line 1-based or 0, that line) - (0, 0, "") when unreadable or binary."""
+    from . import archive
     try:
-        if os.path.getsize(path) > MAX_BYTES:
+        st = archive.stat(path)
+        if not st or st["size"] > MAX_BYTES:
             return -1, 0, ""
-        with open(path, "rb") as f:
-            data = f.read()
-    except OSError:
+        data = archive.read(path)                       # a file, or a file inside a zip (CMP-15)
+    except (OSError, archive.ArchiveError):
         return -1, 0, ""
     if textio.is_binary(data[:8192]):
         return -1, 0, ""

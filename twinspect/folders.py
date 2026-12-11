@@ -24,7 +24,7 @@ import stat
 import time
 
 from .rules import Rules
-from . import textio, xmlcompare
+from . import archive, textio, xmlcompare
 
 FILTERS = {
     "all": "All",
@@ -86,7 +86,7 @@ def filter_tree(node: dict, flt: str, rules: Rules, text: str = "") -> dict | No
         return dict(node) if ok else None
     kids = [k for k in (filter_tree(c, flt, rules, text) for c in node.get("children", [])) if k]
     one_side = node["status"] in ("left_only", "right_only") and node.get("id") != 0
-    if kids or (one_side and not node.get("children") and file_matches(node, flt, rules)
+    if kids or (one_side and not node.get("children") and not rules.name_filtered and file_matches(node, flt, rules)
                 and (not text or text in _label(node).lower())):
         out = dict(node)
         out["children"] = kids
@@ -156,6 +156,8 @@ class Comparer:
 
     @staticmethod
     def _bytes_equal(a: str, b: str) -> bool:
+        if archive.inside_archive(a) or archive.inside_archive(b):
+            return archive.read(a) == archive.read(b)
         with open(a, "rb") as fa, open(b, "rb") as fb:
             while True:
                 x, y = fa.read(1 << 20), fb.read(1 << 20)
@@ -203,6 +205,91 @@ class Comparer:
             return "diff", ""
         except OSError as e:
             return "error", e.strerror or str(e)
+
+
+def _arc_status(lp: str, rp: str, li: dict, ri: dict, rules: Rules) -> tuple[str, str]:
+    """Two files inside zips: equal size and CRC = identical; else the text rules decide minor or different."""
+    if li["size"] == ri["size"] and li.get("crc") == ri.get("crc"):
+        return "same", ""
+    if rules.method == "quick" or not rules.text_rules_on() or max(li["size"], ri["size"]) > archive.MAX_MEMBER:
+        return "diff", ""
+    try:
+        a, b = textio.from_bytes(archive.read(lp)), textio.from_bytes(archive.read(rp))
+    except (OSError, archive.ArchiveError) as e:
+        return "error", str(e)
+    if a["binary"] or b["binary"]:
+        return "diff", "binary"
+    if rules.norm_lines(a["lines"], lp) == rules.norm_lines(b["lines"], rp):
+        return "minor", "ignored differences"
+    return "diff", ""
+
+
+def _arc_kids(lz, rz, lzrel, rzrel, inner, rules, comparer, ids, errors) -> list:
+    """The entries of one folder level inside one or two zips (lz / rz None = that side has no zip)."""
+    def level(z):
+        if not z:
+            return {}
+        out = {}
+        for name, info in archive.children(z, inner).items():
+            ir = f"{inner}/{name}" if inner else name
+            if rules.excluded(name, ir, info["dir"]):
+                continue
+            out[rules.key(name)] = (name, ir, info)
+        return out
+    L, R = level(lz), level(rz)
+    out = []
+    keys = sorted(set(L) | set(R), key=lambda k: (not (L.get(k) or R.get(k))[2]["dir"], k.lower()))
+    for k in keys:
+        lt, rt = L.get(k), R.get(k)
+        if lt and rt and lt[2]["dir"] != rt[2]["dir"]:
+            for t, side in ((lt, "left"), (rt, "right")):
+                out.append(_arc_one(t, lz if side == "left" else rz, lzrel if side == "left" else rzrel, side, rules, ids, errors))
+            continue
+        name, ir, info = lt or rt
+        lrel = f"{lzrel}{archive.SEP}{lt[1]}" if lt else None
+        rrel = f"{rzrel}{archive.SEP}{rt[1]}" if rt else None
+        n = {"id": next(ids), "name": name, "kind": "dir" if info["dir"] else "file", "newer": None, "note": "",
+             "l": _side(lrel, lt[2]) if lt else None, "r": _side(rrel, rt[2]) if rt else None}
+        if info["dir"]:
+            n["children"] = _arc_kids(lz if lt else None, rz if rt else None, lzrel, rzrel, ir, rules, comparer, ids, errors)
+            n["status"] = _dir_status(n["children"], rules) if (lt and rt) else ("left_only" if lt else "right_only")
+        elif lt and rt:
+            n["status"], n["note"] = _arc_status(f"{lz}{archive.SEP}{lt[1]}", f"{rz}{archive.SEP}{rt[1]}", lt[2], rt[2], rules)
+            if n["status"] in ("diff", "minor", "error"):
+                d = lt[2]["mtime"] - rt[2]["mtime"]
+                n["newer"] = "left" if d > rules.time_tolerance else "right" if -d > rules.time_tolerance else None
+        else:
+            n["status"] = "left_only" if lt else "right_only"
+        out.append(n)
+    return out
+
+
+def _arc_one(t, z, zrel, side, rules, ids, errors) -> dict:
+    name, ir, info = t
+    rel = f"{zrel}{archive.SEP}{ir}"
+    n = {"id": next(ids), "name": name, "kind": "dir" if info["dir"] else "file", "newer": None, "note": "",
+         "status": f"{side}_only", "l": _side(rel, info) if side == "left" else None,
+         "r": _side(rel, info) if side == "right" else None}
+    if info["dir"]:
+        n["children"] = _arc_kids(z if side == "left" else None, z if side == "right" else None, zrel, zrel, ir,
+                                  rules, None, ids, errors)
+    return n
+
+
+def _arc_node(nid, name, lp, rp, lrel, rrel, li, ri, rules, comparer, ids, errors):
+    """A zip on one or both sides, as a folder (CMP-15); None when it cannot be read (then it is a plain file)."""
+    try:
+        kids = _arc_kids(lp or None, rp or None, lrel or "", rrel or "", "", rules, comparer, ids, errors)
+    except archive.ArchiveError as e:
+        errors.append(str(e))
+        return None
+    n = {"id": nid, "name": name, "kind": "dir", "arc": True, "newer": None, "note": "zip",
+         "l": _side(lrel, li) if li else None, "r": _side(rrel, ri) if ri else None, "children": kids}
+    if li and ri:
+        n["status"] = "same" if (li["size"] == ri["size"] and not kids) else _dir_status(kids, rules)
+    else:
+        n["status"] = "left_only" if li else "right_only"
+    return n
 
 
 def _side(rel: str, info: dict) -> dict:
@@ -258,6 +345,10 @@ def _one_side_tree(folder: str, rel: str, side: str, rules: Rules, ids, errors) 
              "status": f"{side}_only", "newer": None, "note": ""}
         if info["dir"]:
             n["children"] = _one_side_tree(full, r, side, rules, ids, errors)
+        elif rules.open_archives and archive.is_archive(name):
+            a = _arc_node(n["id"], name, full if side == "left" else "", full if side == "right" else "", r, r,
+                          info if side == "left" else None, info if side == "right" else None, rules, None, ids, errors)
+            n = a or n
         out.append(n)
     return out
 
@@ -289,6 +380,13 @@ def _tree(left, right, rel, rules, comparer, ids, errors) -> list:
                 n["children"] = _one_side_tree(os.path.join(lf if lt else rf, name), r, side, rules, ids, errors)
                 n["status"] = f"{side}_only"
             out.append(n)
+        elif rules.open_archives and archive.is_archive(name) and (a := _arc_node(
+                nid, name, os.path.join(lf, lt[0]) if lt else "", os.path.join(rf, rt[0]) if rt else "",
+                lt[1] if lt else "", rt[1] if rt else "", lt[2] if lt else None, rt[2] if rt else None,
+                rules, comparer, ids, errors)):
+            if a["status"] == "same" and lt and rt and not comparer._bytes_equal(os.path.join(lf, lt[0]), os.path.join(rf, rt[0])) and not a["children"]:
+                a["status"] = "diff"
+            out.append(a)
         else:
             out.append(_file_node(nid, rt[0] if (rt and not lt) else name,
                                   os.path.join(lf, lt[0]) if lt else "", os.path.join(rf, rt[0]) if rt else "",
@@ -304,6 +402,11 @@ def _one_side_entry(t, folder, side, rules, ids, errors) -> list:
          "newer": None, "note": "", "l": s if side == "left" else None, "r": s if side == "right" else None}
     if info["dir"]:
         n["children"] = _one_side_tree(os.path.join(folder, name), r, side, rules, ids, errors)
+    elif rules.open_archives and archive.is_archive(name):
+        full = os.path.join(folder, name)
+        a = _arc_node(n["id"], name, full if side == "left" else "", full if side == "right" else "", r, r,
+                      info if side == "left" else None, info if side == "right" else None, rules, None, ids, errors)
+        n = a or n
     return [n]
 
 

@@ -290,9 +290,10 @@ const Twin = (() => {
       <label class="full">XML attributes to ignore <span class="muted">(one per line, e.g. UUID)</span></label>
       <textarea class="full" data-k="xml_ignore_attrs" style="min-height:36px">${esc((R.xml_ignore_attrs || []).join("\n"))}</textarea>
       ${ck("minor_is_same", "Minor differences count as identical", "they are hidden under Differences")}
+      ${ck("open_archives", "Open zip files as folders", ".zip .jar .whl …: what is inside is compared, read only")}
       <label class="full" style="margin-top:6px">Leave out these names <span class="muted">(one per line; * and ? allowed; a/b for a path)</span></label>
       <textarea class="full" data-k="excludes">${esc((R.excludes || []).join("\n"))}</textarea>
-      <label class="full">Only these files <span class="muted">(empty = all; e.g. *.c, *.h, *.py)</span></label>
+      <label class="full">Only these files <span class="muted">(empty = all; e.g. *.c, *.h, *.py; -name or !name leaves out; also the Filter box in the toolbar)</span></label>
       <textarea class="full" data-k="includes" style="min-height:44px">${esc((R.includes || []).join("\n"))}</textarea>
     </div>`;
   }
@@ -308,6 +309,38 @@ const Twin = (() => {
     });
     return R;
   }
+  // ------------------------------------------------------------------- files out: downloads, editor, folder
+  function download(name, text, type = "text/plain") {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([text], { type }));
+    a.download = name; document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  }
+  /** Open a file in the editor chosen under Tools > Editor (at a line when it takes one), else its own program. */
+  async function editFile(path, line) {
+    if (!path) return;
+    try {
+      const r = await api("edit", { path, line: line || null, editor: store.get("editor", "") }, { quiet: true });
+      if (r.error) toast(r.error, true);
+    } catch (e) { fail(e); }
+  }
+  async function revealFile(path) { if (path) try { await api("reveal", { path }, { quiet: true }); } catch (e) { fail(e); } }
+  async function editorDialog() {
+    const cur = store.get("editor", "");
+    const ex = (v, l) => `<button type="button" class="ghost" data-ed="${esc(v)}">${esc(l)}</button>`;
+    setTimeout(() => $$("#modal [data-ed]").forEach((b) => { b.onclick = () => { $("#ed-cmd").value = b.dataset.ed; }; }), 0);
+    const nt = S.info.os === "nt";
+    const v = await modal("Editor", `<div class="form">
+      <label class="full">Program that opens files <span class="muted">(empty = each file's own program)</span></label>
+      <input class="full" id="ed-cmd" spellcheck="false" style="font-family:var(--code)" value="${esc(cur)}" placeholder="e.g. code   or   C:\\Program Files\\Notepad++\\notepad++.exe">
+      <div class="full rx-presets">Ready: ${ex("code", "VS Code")} ${ex(nt ? "C:\\Program Files\\Notepad++\\notepad++.exe" : "notepad++", "Notepad++")} ${ex("subl", "Sublime Text")} ${ex(nt ? "notepad" : "gedit", nt ? "Notepad" : "gedit")} ${ex("", "Own program")}</div>
+      <p class="full muted">VS Code, Notepad++, Sublime, Vim, Emacs and JetBrains IDEs open at the line. Any other program: write the command with <code>{path}</code> and <code>{line}</code>, e.g. <code>myedit --line {line} "{path}"</code>.</p></div>`,
+      [{ label: "Cancel", value: null }, { label: "Save", value: "save", cls: "primary" }], { wide: true, collect: (d, v) => v ? $("#ed-cmd", d).value.trim() : null });
+    if (v == null) return;
+    store.set("editor", v);
+    toast(v ? "Files open in: " + v : "Files open in their own program.");
+  }
+
   async function rulesDialog() {
     setTimeout(() => $$(".rx-presets button[data-rx]").forEach((b) => { b.onclick = () => {
       const ta = $("#r-itext"); const have = ta.value.split("\n").filter((x) => x.trim());
@@ -419,7 +452,7 @@ const Twin = (() => {
       ["Click / Shift+click a line", "Select lines in a file tab (Shift+↑/↓ extends, Esc clears)"],
       ["Alt+→ / Alt+←", "File tab: copy the selected lines, the current difference or the selected XML change"],
       ["Alt+Z", "File tab: wrap long lines on / off"],
-      ["Ctrl+W", "Close the file tab"], ["Ctrl+F", "Find a name"], ["Esc", "Close a dialog or menu"]];
+      ["Ctrl+W", "Close the file tab"], ["Ctrl+F", "Find a name (folders) / find in the files (file tab)"], ["F3 / Shift+F3", "File tab: next / previous match"], ["Ctrl+G", "File tab: go to a line"], ["Ctrl+E", "Open the file in your editor (Tools > Editor)"], ["Ctrl+Shift+L", "Folders: the file filter (e.g. *.c;*.h, -*.bak leaves out)"], ["Esc", "Close a dialog or menu"]];
     modal("Keyboard shortcuts", `<div class="keys">${k.map(([a, b]) => `<span><kbd>${esc(a)}</kbd></span><span>${esc(b)}</span>`).join("")}</div>
       <p class="muted" style="margin-top:14px">Twinspect ${esc(S.info.version)} · settings and backups in ${esc(S.info.home)}</p>`);
   }
@@ -447,6 +480,7 @@ const Twin = (() => {
         { label: "Copy to the right", key: inFolders ? "Ctrl+Shift+→" : "Alt+→", disabled: !inFolders && !inFile, run: inFolders ? () => Folders.copySel("lr") : fileKey("ArrowRight", { altKey: true }) },
         { label: "Copy to the left", key: inFolders ? "Ctrl+Shift+←" : "Alt+←", disabled: !inFolders && !inFile, run: inFolders ? () => Folders.copySel("rl") : fileKey("ArrowLeft", { altKey: true }) },
         { label: "Delete…", key: "Delete", disabled: !inFolders, run: () => Folders.deleteSel() },
+        { label: "Sync the folders…", disabled: !inFolders, run: () => Folders.syncDialog() },
         { label: "Compare the selected files", key: "Enter", disabled: !inFolders, run: () => Folders.openSelected() }, "-",
         { label: "Swap the sides", run: () => $("#b-swap").click() }];
       case "edit": return [
@@ -459,6 +493,11 @@ const Twin = (() => {
       case "search": return [
         { label: "Find a name", key: "Ctrl+F", disabled: !inFolders, run: () => Folders.find() },
         { label: "Find text inside the files…", key: "Ctrl+Shift+F", disabled: !inFolders, run: () => Folders.findText() },
+        { label: "File filter (which files are compared)…", key: "Ctrl+Shift+L", disabled: !inFolders, run: () => Folders.focusFilter() },
+        { label: "Find in the files", key: "Ctrl+F", disabled: !inFile, run: fileKey("f", { ctrlKey: true }) },
+        { label: "Find next", key: "F3", disabled: !inFile, run: fileKey("F3") },
+        { label: "Find previous", key: "Shift+F3", disabled: !inFile, run: fileKey("F3", { shiftKey: true }) },
+        { label: "Go to line…", key: "Ctrl+G", disabled: !inFile, run: fileKey("g", { ctrlKey: true }) },
         { label: "Next difference", key: "F8", disabled: !inFile, run: fileKey("F8") },
         { label: "Previous difference", key: "Shift+F8", disabled: !inFile, run: fileKey("F8", { shiftKey: true }) }];
       case "view": return [
@@ -475,6 +514,8 @@ const Twin = (() => {
       case "tools": return [
         { label: "Rules…", run: async () => { if (await rulesDialog()) (inFile ? FileDiff.refresh(t, { force: true }) : Folders.hasResult() && Folders.refresh()); } },
         { label: "Report…", disabled: !inFolders, run: () => Folders.reportDialog() },
+        { label: "Save as patch (unified diff)…", disabled: !inFolders && !inFile, run: () => (inFile ? FileDiff.savePatch(t) : Folders.savePatch()) },
+        { label: "Editor (open files in)…", run: editorDialog },
         { label: "History (undo)…", run: historyDialog }];
       case "help": return [
         { label: "Keyboard shortcuts", key: "F1", run: helpDialog },
@@ -601,5 +642,5 @@ const Twin = (() => {
 
   return { $, $$, esc, api, toast, fail, status, modal, confirmBox, menu, store, S, P, VIEWS, addTab, activate, closeTab, drawTabs, activeTab,
     allTabs, isShown, newSession, showSession, closeSession,
-    compare, openFiles, rulesDialog, saveSession, undo, on, emit, start, busy };
+    compare, openFiles, rulesDialog, saveSession, undo, on, emit, start, busy, download, editFile, revealFile, editorDialog };
 })();

@@ -5,6 +5,7 @@ const FileDiff = (() => {
   const { $, $$, esc, api, toast, fail, status, modal, menu, store, S } = Twin;
   const LH = 20;
   const XML_RE = /\.(xml|arxml|xsd|xsl|xslt|xaml|xlf|resx|csproj|vcxproj|props|targets|config|manifest|plist|pom|wsdl|svg|kml|gpx|dita|fxml|xhtml|rss|atom)$/i;
+  const TABLE_RE = /\.(csv|tsv|tab|xlsx|xlsm)$/i;
   let charW = 0;
   function measure() {
     if (charW) return charW;
@@ -19,6 +20,9 @@ const FileDiff = (() => {
     t.L = r.left; t.R = r.right; t.binary = r.binary || null;
     t.lang = Syntax.lang(t.left || t.right) || Syntax.lang(t.right);
     t.isXml = !t.binary && XML_RE.test(t.left || "") && XML_RE.test(t.right || "") && t.L.exists && t.R.exists;
+    t.isTable = TABLE_RE.test(t.left || t.right || "") && TABLE_RE.test(t.right || t.left || "");
+    if (t.tableMode === undefined || (!t.isTable)) t.tableMode = t.isTable;
+    if (t.isTable && t.binary && !t.binary.too_big) t.tableMode = true;          // Excel: only as a table
     if (t.structure === undefined) t.structure = t.isXml && S.rules.xml_smart !== false && !t.goto;
     t.xml = null;
     t.undo = []; t.dirtyL = false; t.dirtyR = false; t.curHunk = -1; t.ack = null; t.stale = null;
@@ -60,7 +64,8 @@ const FileDiff = (() => {
       try { await load(t); } catch (e) { el.innerHTML = `<div class="empty-note">${esc(e.message)}</div>`; return fail(e); }
       if (!Twin.isShown(t)) return;
     }
-    const meta = (s, dirty) => s.exists ? `${s.binary ? "binary" : esc(s.encoding)} · ${s.binary ? "" : esc(s.eol_name) + " · "}${s.binary ? fmtSize(s.size) : s.lines.length + " lines"}${dirty ? ' · <span class="dirty">changed</span>' : ""}`
+    const tbl = t.isTable && t.tableMode, hex = !tbl && !!t.binary, plain = !tbl && !hex && !(t.structure && t.isXml);
+    const meta = (s, dirty) => s.exists ? `${s.binary ? "binary" : esc(s.encoding)} · ${s.binary ? "" : esc(s.eol_name) + " · "}${s.binary ? fmtSize(s.size) : s.lines.length + " lines"}${s.readonly ? ' · <span class="ro" title="A file inside a zip: read only">in a zip, read only</span>' : ""}${dirty ? ' · <span class="dirty">changed</span>' : ""}`
       : '<span style="color:var(--diff)">not there - Save creates it</span>';
     el.innerHTML = `<div class="toolbar">
       <button id="fd-prev" title="Previous difference (Alt+↑ / Shift+F8)">▲ Prev</button>
@@ -73,9 +78,11 @@ const FileDiff = (() => {
       <button id="fd-more" title="More">More ▾</button>
       <div class="sep"></div>
       <button id="fd-only" class="${t.onlyChanges ? "on" : ""}" title="Show only the changes with 3 lines around them">Only changes</button>
-      ${t.structure && t.isXml ? "" : `<button id="fd-wrap" class="${t.wrap ? "on" : ""}" title="Wrap long lines in both files: no scrolling left and right (Alt+Z)">↩ Wrap</button>
+      ${!plain ? "" : `<button id="fd-wrap" class="${t.wrap ? "on" : ""}" title="Wrap long lines in both files: no scrolling left and right (Alt+Z)">↩ Wrap</button>
       <button id="fd-ws" class="${t.showWs ? "on" : ""}" title="Show the indentation: · a space, → a tab">· Indent</button>`}
       <button id="fd-rules" title="Ignore spaces, case, line endings…">Rules…</button>
+      ${plain || tbl ? `<button id="fd-find" title="Find in both files (Ctrl+F) · go to a line (Ctrl+G)">⌕ Find</button>` : ""}
+      ${t.isTable ? `<div class="sep"></div><div class="seg"><button id="fd-tt" class="${tbl ? "on" : ""}" title="Compare as a table: rows by key or order, cells by column">Table</button><button id="fd-tx" class="${tbl ? "" : "on"}" ${t.binary ? "disabled" : ""} title="${t.binary ? "An Excel file has no text view" : "Compare the lines of text"}">Text</button></div>` : ""}
       ${t.isXml ? `<div class="sep"></div><div class="seg"><button id="fd-xs" class="${t.structure ? "on" : ""}" title="Compare the XML by structure: elements matched by SHORT-NAME, name or id; order and layout ignored">Structure</button><button id="fd-xt" class="${t.structure ? "" : "on"}" title="Compare the lines of text">Text</button></div>` : ""}
       <div class="grow"></div>
       <button id="fd-undo" title="Undo the last edit in this tab (Ctrl+Z)" ${t.undo.length ? "" : "disabled"}>Undo edit</button>
@@ -83,11 +90,13 @@ const FileDiff = (() => {
       <button id="fd-sr" title="Save the right file" class="${t.dirtyR ? "primary" : ""}" ${t.dirtyR ? "" : "disabled"}>Save right</button>
     </div>
     ${staleBar(t)}
+    ${t.findOn && plain ? findBarHtml(t) : ""}
     <div class="fd">
       <div class="fd-heads"><div class="fd-head l"><span class="pth" title="${esc(t.L.path)}">&lrm;${esc(t.L.path || "(none)")}</span><span class="meta">${meta(t.L, t.dirtyL)}</span></div><div class="mid"></div>
         <div class="fd-head r"><span class="pth" title="${esc(t.R.path)}">&lrm;${esc(t.R.path || "(none)")}</span><span class="meta">${meta(t.R, t.dirtyR)}</span></div></div>
       ${t.structure && t.isXml ? `<div class="xs" id="xs"><div class="empty-note"><span class="spin"></span>Comparing the XML structure…</div></div>` :
-      t.binary ? `<div class="binary-note">${t.binary.too_big ? "Too big to show as text." : "Binary files."} ${t.binary.same ? "<b>They are identical.</b>" : "<b>They differ.</b>"}<br><span class="muted">${fmtSize(t.L.size)} / ${fmtSize(t.R.size)}</span></div>` :
+      tbl ? `<div class="tv" id="tv"><div class="empty-note"><span class="spin"></span>Comparing the tables…</div></div>` :
+      hex ? `<div class="hx" id="hx"><div class="empty-note"><span class="spin"></span>Reading the bytes…</div></div>` :
       `<div class="fd-body${t.wrap ? " wrap" : ""}"><div class="pane" id="pa-l" tabindex="0"><div class="spacer"></div></div><div class="gut"><canvas class="map" title="Click a mark to go to that difference; click elsewhere or drag to scroll"></canvas><div class="gin"></div></div>
         <div class="pane" id="pa-r" tabindex="0"><div class="spacer"></div></div></div>`}
     </div>`;
@@ -102,8 +111,15 @@ const FileDiff = (() => {
         { label: "Copy all changes to the left (take the right file)", run: () => copyAll(t, "rl") },
         "-",
         { label: "Reload both files from disk", key: "F5", run: () => refresh(t) },
+        { label: "Save as patch (unified diff)…", run: () => savePatch(t) },
+        "-",
+        { label: "Open the left file in the editor (at this line)", key: "Ctrl+E", run: () => editHere(t, "l"), disabled: !t.L.exists },
+        { label: "Open the right file in the editor (at this line)", run: () => editHere(t, "r"), disabled: !t.R.exists },
         { label: "Open the left file in its program", run: () => api("open", { path: t.L.path }, { quiet: true }).catch(fail), disabled: !t.L.exists },
         { label: "Open the right file in its program", run: () => api("open", { path: t.R.path }, { quiet: true }).catch(fail), disabled: !t.R.exists },
+        { label: "Show the left file in its folder", run: () => Twin.revealFile(t.L.path), disabled: !t.L.exists },
+        { label: "Show the right file in its folder", run: () => Twin.revealFile(t.R.path), disabled: !t.R.exists },
+        { label: "Editor (open files in)…", run: () => Twin.editorDialog() },
       ]);
     };
     $("#fd-only", el).onclick = () => { t.onlyChanges = !t.onlyChanges; buildDisp(t); mount(t, el); };
@@ -115,6 +131,17 @@ const FileDiff = (() => {
     if ($("#st-reload", el)) { $("#st-reload", el).onclick = () => refresh(t, { force: true }); $("#st-keep", el).onclick = () => keepMine(t); }
     $("#fd-sl", el).onclick = () => save(t, "l");
     $("#fd-sr", el).onclick = () => save(t, "r");
+    if ($("#fd-find", el)) $("#fd-find", el).onclick = () => (tbl ? TableView.find(t) : findOpen(t));
+    if (t.isTable) {
+      $("#fd-tt", el).onclick = () => { if (!t.tableMode) { t.tableMode = true; mount(t, el); } };
+      $("#fd-tx", el).onclick = () => { if (t.tableMode && !t.binary) { t.tableMode = false; mount(t, el); } };
+    }
+    if (t.findOn && plain) findWire(t, el);
+    if (tbl || hex) {
+      ["#fd-cr", "#fd-cl"].forEach((q) => { const b = $(q, el); if (b) { b.disabled = true; b.title = "Copying is for text lines"; } });
+    }
+    if (tbl) { $("#fd-only", el).onclick = () => { t.onlyChanges = !t.onlyChanges; mount(t, el); }; return TableView.mount(t, el); }
+    if (hex) { $("#fd-only", el).disabled = true; return HexView.mount(t, el); }
     if (t.isXml) {
       $("#fd-xs", el).onclick = () => { if (!t.structure) { t.structure = true; mount(t, el); } };
       $("#fd-xt", el).onclick = () => { if (t.structure) { t.structure = false; mount(t, el); } };
@@ -289,6 +316,7 @@ const FileDiff = (() => {
     $$("button", g).forEach((bt) => bt.addEventListener("click", () => { t.curHunk = +bt.dataset.h; copyHunk(t, bt.dataset.d); }));
     if (!again && fixHeights(t, pl, pr)) { t.marks = null; return draw(t, true); }
     mapView(t);
+    paintFind(t);
   }
   /** The middle map: marks once per layout (one per difference), the view box and the current one on every draw. */
   function mapView(t) {
@@ -404,7 +432,7 @@ const FileDiff = (() => {
   }
   function info(t) {
     const s = t.stats || {};
-    if (t.binary) return status(`${t.binary.same ? "Identical" : "Different"} binary files`, "");
+    if (t.binary || (t.isTable && t.tableMode)) return;
     status(t.hunks.length ? `<b>${t.hunks.length}</b> difference(s) · ${s.changed} changed, ${s.deleted} only left, ${s.inserted} only right${s.indent ? ` · <span class="ind-note">${s.indent} indent change(s)</span>` : ""}${s.minor ? ` · ${s.minor} minor` : ""}`
       : `<b>No differences</b>${s.minor ? ` · ${s.minor} line(s) differ only in ignored text` : ""}`,
     `${t.L.lines.length} / ${t.R.lines.length} lines${t.lang ? " · " + t.lang.toUpperCase() : ""}${indentInfo(t)}`);
@@ -436,6 +464,8 @@ const FileDiff = (() => {
 
   // ---------------------------------------------------------------------------------------- moving
   function go(t, d) {
+    if (t.isTable && t.tableMode) return TableView.go(t, d);
+    if (t.binary) return HexView.go(t, d);
     if (t.structure && t.isXml && (t.xlay || "table") === "table") return xtMove(t, d, true);
     if (t.structure && t.isXml) return xmove(t, d);
     if (!t.hunks.length || (t.curHunk >= 0 && (t.curHunk + d < 0 || t.curHunk + d >= t.hunks.length))) return atEnd(t, d);
@@ -827,11 +857,13 @@ const FileDiff = (() => {
     toast(`${xverbs(ch)[dir].split(" (")[0]}: ${ch.where} ${ch.what || ""} - Save ${r.side === "l" ? "left" : "right"} to keep it.`);
     rediff(t, true);
   }
-  function toLine(t, side, line) {
+  function toLine(t, side, line, select) {
     const pl = $("#pa-l", t.el); if (!pl) return;
     const i = t.rows.findIndex((r) => (side === "l" ? r.l : r.r) === line);
     if (i < 0) return;
-    const k = t.disp.indexOf(i);
+    showRow(t, i);
+    if (select) { t.selA = t.selB = i; }
+    const k = t.kOf[i];
     pl.scrollTop = Math.max(0, yOf(t, k) - pl.clientHeight / 3);
     const h = t.hunks.findIndex((hh) => hh.first <= i && i <= hh.last);
     if (h >= 0) t.curHunk = h;
@@ -869,8 +901,14 @@ const FileDiff = (() => {
   }
   /** Copy the rows first..last (aligned rows) from one side to the other: the target's lines in those rows are
       replaced by the source's; where the target has none, the source's lines are inserted at that place. */
+  function readOnly(t, s) {
+    const side = s === "l" ? t.L : t.R;
+    if (side && side.readonly) { toast(`The ${s === "l" ? "left" : "right"} file is inside a zip: read only.`, true); return true; }
+    return false;
+  }
   function copyRows(t, first, last, dir) {
     const [ss, ds] = dir === "lr" ? ["l", "r"] : ["r", "l"];
+    if (readOnly(t, ds)) return;
     const [sa, sn] = hunkRange(t, { first, last }, ss), [da, dn] = hunkRange(t, { first, last }, ds);
     const src = ss === "l" ? t.L.lines : t.R.lines, dst = ds === "l" ? t.L.lines : t.R.lines;
     const take = src.slice(sa, sa + sn);
@@ -894,6 +932,7 @@ const FileDiff = (() => {
     if (t.curHunk < 0) t.curHunk = 0;
     const h = t.hunks[t.curHunk];
     const [ss, ds] = dir === "lr" ? ["l", "r"] : ["r", "l"];
+    if (readOnly(t, ds)) return;
     const [sa, sn] = hunkRange(t, h, ss), [da, dn] = hunkRange(t, h, ds);
     snapshot(t);
     const src = ss === "l" ? t.L.lines : t.R.lines, dst = ds === "l" ? t.L.lines : t.R.lines;
@@ -903,6 +942,7 @@ const FileDiff = (() => {
     rediff(t, true);
   }
   function copyAll(t, dir) {
+    if (readOnly(t, dir === "lr" ? "r" : "l")) return;
     snapshot(t);
     if (dir === "lr") { t.R.lines = t.L.lines.slice(); t.dirtyR = true; } else { t.L.lines = t.R.lines.slice(); t.dirtyL = true; }
     markDirty(t); rediff(t);
@@ -920,6 +960,7 @@ const FileDiff = (() => {
   function editAt(t, e) {
     const hit = rowAtEvent(t, e); if (!hit) return;
     const idx = hit.row[hit.side]; if (idx == null) return;
+    if (readOnly(t, hit.side)) return;
     const lines = hit.side === "l" ? t.L.lines : t.R.lines;
     const tx = $(".tx", hit.ln);
     const inp = document.createElement("input");
@@ -945,7 +986,7 @@ const FileDiff = (() => {
     const lines = s === "l" ? t.L.lines : t.R.lines;
     const idx = hit ? hit.row[s] : null;
     const ch = hit ? t.hunks.findIndex((h) => t.disp[hit.k] >= h.first && t.disp[hit.k] <= h.last) : -1;
-    const edit = (fn) => { snapshot(t); fn(); if (s === "l") t.dirtyL = true; else t.dirtyR = true; markDirty(t); rediff(t, true); };
+    const edit = (fn) => { if (readOnly(t, s)) return; snapshot(t); fn(); if (s === "l") t.dirtyL = true; else t.dirtyR = true; markDirty(t); rediff(t, true); };
     menu(e.clientX, e.clientY, [
       { label: "Edit this line", key: "double-click", disabled: idx == null, run: () => editAt(t, { target: hit.ln, currentTarget: pane }) },
       { label: "Insert a line below", disabled: idx == null && lines.length > 0, run: () => edit(() => lines.splice(idx == null ? 0 : idx + 1, 0, "")) },
@@ -965,6 +1006,7 @@ const FileDiff = (() => {
       { label: "Copy this whole difference to the left", disabled: ch < 0, run: () => { t.curHunk = ch; copyHunk(t, "rl"); } },
       "-",
       { label: "Copy the line text", disabled: idx == null, run: () => navigator.clipboard.writeText(lines[idx]).then(() => toast("Copied."), () => toast(lines[idx])) },
+      { label: "Open in the editor at this line", key: "Ctrl+E", disabled: !(s === "l" ? t.L : t.R).exists, run: () => Twin.editFile((s === "l" ? t.L : t.R).path, idx == null ? null : idx + 1) },
     ]);
   }
   /* ---- refresh and watch (UI-11). Each open file's time and size are checked every 2 s and when the window gets the
@@ -1059,11 +1101,28 @@ const FileDiff = (() => {
       if (!t.dirtyL && !t.dirtyR) toast("Nothing to save.");
       return;
     }
+    const tblOn = t.isTable && t.tableMode, txt = !tblOn && !t.binary && !(t.structure && t.isXml);
+    if (ctrl && !e.shiftKey && e.key.toLowerCase() === "f") {
+      e.preventDefault();
+      if (tblOn) return TableView.find(t);
+      if (txt) return findOpen(t);
+      return toast(t.binary ? "Binary files: use Next / Prev to go from difference to difference." : "Switch to Text to search the lines (the XML table has its own filter box).");
+    }
+    if (e.key === "F3" && txt) { e.preventDefault(); return findGo(t, e.shiftKey ? -1 : 1); }
+    if (ctrl && !e.shiftKey && e.key.toLowerCase() === "g") {
+      e.preventDefault();
+      if (t.binary && !tblOn) return HexView.gotoDialog(t);
+      if (txt) return gotoDialog(t);
+      return;
+    }
+    if (ctrl && !e.shiftKey && e.key.toLowerCase() === "e") { e.preventDefault(); return editHere(t, null); }
     if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
     if (ctrl && !e.shiftKey && e.key.toLowerCase() === "z" && t.undo.length) { e.preventDefault(); return undoEdit(t); }
     if (e.altKey && (e.key === "z" || e.key === "Z") && !(t.structure && t.isXml) && !t.binary) { e.preventDefault(); return setWrap(t, !t.wrap); }
     if ((e.altKey && e.key === "ArrowDown") || (e.key === "F8" && !e.shiftKey)) { e.preventDefault(); return go(t, 1); }
     if ((e.altKey && e.key === "ArrowUp") || (e.key === "F8" && e.shiftKey)) { e.preventDefault(); return go(t, -1); }
+    if (tblOn) return TableView.key(t, e);
+    if (t.binary) return HexView.key(t, e);
     const copyKey = e.altKey || (ctrl && e.shiftKey);                // Alt+→ or Ctrl+Shift+→ as in the folder view
     if (copyKey && e.key === "ArrowRight") { e.preventDefault(); return copyAny(t, "lr"); }
     if (copyKey && e.key === "ArrowLeft") { e.preventDefault(); return copyAny(t, "rl"); }
@@ -1102,10 +1161,179 @@ const FileDiff = (() => {
       if (pl && (yOf(t, k) < pl.scrollTop || yOf(t, k + 1) > pl.scrollTop + pl.clientHeight)) pl.scrollTop = Math.max(0, yOf(t, k) - pl.clientHeight / 2);
       return draw(t);
     }
+    if (e.key === "Escape" && t.findOn) { e.preventDefault(); return findClose(t); }
     if (e.key === "Escape" && t.selA != null) { t.selA = t.selB = null; return draw(t); }
+  }
+
+  // ------------------------------------------------------------------ find, go to line, editor, patch (DIF-13)
+  /** Make a row visible even when Only changes hides it. */
+  function showRow(t, di) {
+    if (t.kOf[di] >= 0) return;
+    t.onlyChanges = false; buildDisp(t); size(t);
+    const b = t.el && $("#fd-only", t.el); if (b) b.classList.remove("on");
+  }
+  function findBarHtml(t) {
+    return `<div class="fd-findbar" id="fd-fb">
+      <input id="fd-fq" spellcheck="false" placeholder="Find in both files - Enter next, Shift+Enter previous" value="${esc(t.fq || "")}">
+      <label class="chk" title="Match upper / lower case"><input type="checkbox" id="fd-fcase" ${t.fcase ? "checked" : ""}> <span>Aa</span></label>
+      <label class="chk" title="Whole words only"><input type="checkbox" id="fd-fword" ${t.fword ? "checked" : ""}> <span>Word</span></label>
+      <button id="fd-fp" title="Previous match (Shift+F3)">▲</button><button id="fd-fn" title="Next match (F3)">▼</button>
+      <span id="fd-fc" class="muted"></span>
+      <div class="grow"></div>
+      <button id="fd-goto" class="ghost" title="Go to a line (Ctrl+G)">Go to line…</button>
+      <button class="ghost icon" id="fd-fx" title="Close (Esc)">✕</button></div>`;
+  }
+  function findOpen(t) {
+    if (!t.findOn) {
+      t.findOn = true;
+      const tb = $(".toolbar", t.el); if (!tb) return;
+      tb.insertAdjacentHTML("afterend", findBarHtml(t));
+      findWire(t, t.el);
+    }
+    const q = $("#fd-fq", t.el);
+    const sel = String(window.getSelection ? window.getSelection() : "").trim();
+    if (sel && sel.length < 200 && !sel.includes("\n")) { q.value = sel; findRun(t, true); }
+    q.focus(); q.select();
+  }
+  function findClose(t) {
+    t.findOn = false; t.fq = ""; t.fhits = null;
+    const b = $("#fd-fb", t.el); if (b) b.parentNode.removeChild(b);
+    if (window.CSS && CSS.highlights) { CSS.highlights.delete("tw-find"); CSS.highlights.delete("tw-find-cur"); }
+    const pl = $("#pa-l", t.el); if (pl) pl.focus();
+  }
+  function findWire(t, el) {
+    const q = $("#fd-fq", el); let timer = null;
+    q.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(() => findRun(t, true), 140); });
+    q.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); if (t.fq !== q.value) findRun(t, false); findGo(t, e.shiftKey ? -1 : 1); }
+      else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); findClose(t); }
+      else if (e.key === "F3") { e.preventDefault(); e.stopPropagation(); findGo(t, e.shiftKey ? -1 : 1); }
+    });
+    $("#fd-fcase", el).onchange = (e) => { t.fcase = e.target.checked; findRun(t, true); };
+    $("#fd-fword", el).onchange = (e) => { t.fword = e.target.checked; findRun(t, true); };
+    $("#fd-fn", el).onclick = () => findGo(t, 1);
+    $("#fd-fp", el).onclick = () => findGo(t, -1);
+    $("#fd-fx", el).onclick = () => findClose(t);
+    $("#fd-goto", el).onclick = () => gotoDialog(t);
+    if (t.fq) findCount(t);
+  }
+  function findRx(t) {
+    const q = t.fq; if (!q) return null;
+    const e = q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    return new RegExp(t.fword ? `(?<![\\w])${e}(?![\\w])` : e, t.fcase ? "g" : "gi");
+  }
+  /** Every line that holds the text, on either side, in row order: [row, side]. */
+  function findRun(t, jump) {
+    const q = $("#fd-fq", t.el);
+    t.fq = q ? q.value : t.fq;
+    t.fhits = []; t.fi = -1;
+    const rx = findRx(t);
+    if (rx) {
+      t.rows.forEach((r, i) => {
+        if (r.l != null) { rx.lastIndex = 0; if (rx.test(t.L.lines[r.l])) t.fhits.push([i, "l"]); }
+        if (r.r != null) { rx.lastIndex = 0; if (rx.test(t.R.lines[r.r])) t.fhits.push([i, "r"]); }
+      });
+    }
+    findCount(t);
+    if (jump && t.fhits.length) findGo(t, 1, true); else draw(t);
+  }
+  function findCount(t) {
+    const c = $("#fd-fc", t.el), q = $("#fd-fq", t.el); if (!c) return;
+    const n = t.fhits ? t.fhits.length : 0;
+    c.textContent = !t.fq ? "" : n ? `${t.fi >= 0 ? t.fi + 1 : "–"} of ${n} line(s)` : "not found";
+    if (q) q.classList.toggle("bad", !!t.fq && !n);
+  }
+  function findGo(t, d, fromView) {
+    if (!t.fhits) { if (t.findOn) findRun(t, false); else return findOpen(t); }
+    const H = t.fhits; if (!H || !H.length) { findCount(t); return t.fq ? toast(`“${t.fq}” is not in either file.`) : findOpen(t); }
+    const pl = $("#pa-l", t.el);
+    let i;
+    if (fromView || t.fi < 0) {
+      const top = pl ? t.disp[Math.max(0, kAt(t, pl.scrollTop))] : 0;
+      const from = top < 0 ? 0 : top;
+      i = d > 0 ? H.findIndex((h) => h[0] >= from) : (() => { for (let j = H.length - 1; j >= 0; j--) if (H[j][0] < from) return j; return -1; })();
+      if (i < 0) i = d > 0 ? 0 : H.length - 1;
+    } else {
+      i = t.fi + d;
+      if (i >= H.length) { i = 0; toast("Back at the first match."); }
+      if (i < 0) { i = H.length - 1; toast("At the last match."); }
+    }
+    t.fi = i;
+    const [di] = H[i];
+    showRow(t, di);
+    const k = t.kOf[di];
+    if (pl && (yOf(t, k) < pl.scrollTop || yOf(t, k + 1) > pl.scrollTop + pl.clientHeight)) pl.scrollTop = Math.max(0, yOf(t, k) - pl.clientHeight / 3);
+    const h = t.hunkOf[di]; if (h >= 0) t.curHunk = h;
+    findCount(t); draw(t); info(t);
+  }
+  /** The matches on screen marked with the CSS highlight API (the text is not touched). */
+  function paintFind(t) {
+    if (!(window.CSS && CSS.highlights && window.Highlight)) return;
+    const rx = t.findOn ? findRx(t) : null;
+    if (!rx) { CSS.highlights.delete("tw-find"); CSS.highlights.delete("tw-find-cur"); return; }
+    const all = [], cur = [];
+    const hit = t.fhits && t.fi >= 0 ? t.fhits[t.fi] : null;
+    ["l", "r"].forEach((s) => {
+      const pane = $("#pa-" + s, t.el); if (!pane) return;
+      $$(".ln[data-k] .tx", pane).forEach((tx) => {
+        const di = t.disp[+tx.parentNode.dataset.k];
+        const nodes = [], w = document.createTreeWalker(tx, NodeFilter.SHOW_TEXT);
+        let text = "";
+        for (let n = w.nextNode(); n; n = w.nextNode()) { nodes.push([n, text.length]); text += n.nodeValue; }
+        if (!text) return;
+        rx.lastIndex = 0;
+        let m, first = true;
+        const at = (pos) => { let j = nodes.length - 1; while (j > 0 && nodes[j][1] > pos) j--; return [nodes[j][0], pos - nodes[j][1]]; };
+        while ((m = rx.exec(text)) && m[0].length) {
+          const r = new Range(), a = at(m.index), b = at(m.index + m[0].length - 1);
+          r.setStart(a[0], a[1]); r.setEnd(b[0], b[1] + 1);
+          (hit && first && hit[0] === di && hit[1] === s ? cur : all).push(r);
+          first = false;
+        }
+      });
+    });
+    CSS.highlights.set("tw-find", new Highlight(...all));
+    CSS.highlights.set("tw-find-cur", new Highlight(...cur));
+  }
+  async function gotoDialog(t) {
+    const pl = $("#pa-l", t.el); if (!pl) return;
+    const v = await modal("Go to line", `<div class="form"><label>Line</label><input id="gl-n" type="number" min="1" style="width:120px" placeholder="1 - ${Math.max(t.L.lines.length, t.R.lines.length)}">
+      <label>In</label><div class="seg"><label class="chk"><input type="radio" name="gl-s" value="l" ${t.gside !== "r" ? "checked" : ""}> <span>Left (${t.L.lines.length} lines)</span></label> <label class="chk"><input type="radio" name="gl-s" value="r" ${t.gside === "r" ? "checked" : ""}> <span>Right (${t.R.lines.length} lines)</span></label></div></div>`,
+    [{ label: "Cancel", value: null }, { label: "Go", value: "go", cls: "primary" }], { collect: (d, v) => v ? { n: +$("#gl-n", d).value, s: $("input[name=gl-s]:checked", d).value } : null });
+    if (!v || !v.n) return;
+    t.gside = v.s;
+    const lines = v.s === "l" ? t.L.lines : t.R.lines;
+    if (!lines.length) return toast("That side has no lines.", true);
+    const n = Math.max(1, Math.min(v.n, lines.length));
+    if (n !== v.n) toast(`The ${v.s === "l" ? "left" : "right"} file has ${lines.length} lines: went to the last one.`);
+    toLine(t, v.s, n - 1, true);
+    pl.focus();
+  }
+  /** The line to open the editor at: the selected row, else the current difference, else the top of the view. */
+  function editHere(t, side) {
+    let di = t.selA != null ? t.selB : null;
+    if (di == null && t.curHunk >= 0 && t.hunks[t.curHunk]) di = t.hunks[t.curHunk].first;
+    const pl = $("#pa-l", t.el);
+    if (di == null && pl && t.disp && t.disp.length) di = t.disp[kAt(t, pl.scrollTop)];
+    const row = di != null && di >= 0 && t.rows ? t.rows[di] : null;
+    const s = side || (row && row.l == null ? "r" : (t.L.exists ? "l" : "r"));
+    const f = s === "l" ? t.L : t.R;
+    if (!f.exists) return toast("That file is not there.", true);
+    const idx = row ? row[s] : null;
+    Twin.editFile(f.path, idx == null ? null : idx + 1);
+  }
+  async function savePatch(t) {
+    const nm = (p) => String(p || "").split(/[\\/]/).pop();
+    try {
+      if (t.dirty) toast("The patch is made from the files on disk; your unsaved edits are not in it.");
+      const r = await api("patch", { kind: "file", left: t.L.path, right: t.R.path, lname: nm(t.L.path), rname: nm(t.R.path) }, { label: "Writing the patch…" });
+      if (!r.text) return toast("The files are identical - nothing to put in a patch.");
+      Twin.download(`${nm(t.L.path) || nm(t.R.path)}.patch`, r.text, "text/x-diff");
+      toast("Patch saved to your downloads.");
+    } catch (e) { fail(e); }
   }
 
   Twin.on("theme", () => { const t = Twin.activeTab(); if (t && t.kind === "file") ruler(t); });
   Twin.VIEWS.file = { mount, unmount, key: keyDown };
-  return { refresh, refreshAll, watch, goto };
+  return { refresh, refreshAll, watch, goto, savePatch, fmtSize: (n) => fmtSize(n), atEnd };
 })();

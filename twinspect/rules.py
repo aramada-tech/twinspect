@@ -188,6 +188,7 @@ class Rules:
     time_tolerance: float = 2.0
     excludes: list = field(default_factory=lambda: list(DEFAULT_EXCLUDES))
     includes: list = field(default_factory=list)
+    open_archives: bool = True
     case_insensitive_names: bool = CASE_INSENSITIVE
 
     @classmethod
@@ -277,9 +278,35 @@ class Rules:
                 continue
             if fnmatch.fnmatch(name, p) or ("/" in p and fnmatch.fnmatch(rel, p)):
                 return True
-        if self.includes and not is_dir:
-            return not any(fnmatch.fnmatch(name, p) or fnmatch.fnmatch(rel, p) for p in self.includes)
+        if self.includes:                              # the name filter (CMP-14): "-x" / "!x" leaves x out
+            pos, neg = self._name_filter()
+            for p, dir_only in neg:
+                if (is_dir or not dir_only) and (fnmatch.fnmatch(name, p) or ("/" in p and fnmatch.fnmatch(rel, p))):
+                    return True
+            if pos and not is_dir:
+                return not any(fnmatch.fnmatch(name, p) or fnmatch.fnmatch(rel, p) for p in pos)
         return False
+
+    def _name_filter(self):
+        """(patterns a file must match one of, [(pattern to leave out, folders only)]) from `includes`."""
+        key = tuple(self.includes)
+        got = getattr(self, "_nf", None)
+        if got is None or got[0] != key:
+            pos, neg = [], []
+            for x in self.includes:
+                x = x.strip()
+                if x[:1] in "-!" and len(x) > 1:
+                    neg.append((x[1:].rstrip("/"), x.endswith("/")))
+                elif x and x not in ("*", "*.*"):
+                    pos.append(x)
+            got = (key, pos, neg)
+            object.__setattr__(self, "_nf", got)
+        return got[1], got[2]
+
+    @property
+    def name_filtered(self) -> bool:
+        """Whether the name filter keeps only some files (then folders left with no file are hidden)."""
+        return bool(self.includes and self._name_filter()[0])
 
     def key(self, name: str) -> str:
         return name.lower() if self.case_insensitive_names else name
