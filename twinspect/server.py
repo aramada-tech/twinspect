@@ -252,6 +252,14 @@ class App:
         except tablediff.TableError as e:
             return {"error": str(e)}
 
+    def r_workbook(self, a):
+        """Two Excel workbooks as one session, a tab per sheet (TBL-02)."""
+        try:
+            return tablediff.workbook(_clean(a.get("left")), _clean(a.get("right")), a.get("opts") or {},
+                                      a.get("header", True) is not False)
+        except tablediff.TableError as e:
+            return {"error": str(e)}
+
     def r_tablecsv(self, a):
         res = self.r_table(a)
         if res.get("error"):

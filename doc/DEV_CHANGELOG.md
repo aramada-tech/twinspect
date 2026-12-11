@@ -1,5 +1,14 @@
 # Developer changelog (why)
 
+## 0.1.0.010 - 2026-12-11
+
+- Asked: "the session is the Excel file and it loads all the sheets as tabs, as if the workbook were a folder".
+  TBL-02: tablediff.sheet_names (workbook.xml only) + tablediff.workbook (each common sheet compared once for its
+  status and counts), route `workbook`; app.js openBook makes the session's tabs the sheets (a file tab each with
+  `sheet`, the table view fixes lsheet = rsheet = it and hides the sheet pickers). _read_xlsx now gives an empty
+  table for a sheet the workbook lacks (it used to fall back to the first sheet, which would compare the wrong one).
+  Only a new / file session becomes a workbook session; two workbooks inside a folder compare still open as one tab.
+
 ## 0.1.0.009 - 2026-12-11
 
 - Asked: what the compare tool the user knows has that Twinspect lacks; then items 1, 3, 5, 7, 8, 9, 10 of that list.

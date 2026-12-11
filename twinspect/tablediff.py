@@ -9,6 +9,7 @@ from __future__ import annotations
 import csv
 import difflib
 import io
+import os
 import re
 import zipfile
 import xml.etree.ElementTree as ET
@@ -125,6 +126,8 @@ def _read_xlsx(data: bytes, sheet: str | None) -> dict:
         if not sheets:
             raise TableError("the workbook has no sheet")
         names = [n for n, _ in sheets]
+        if sheet is not None and sheet not in names:          # a sheet this workbook lacks: an empty table (TBL-02)
+            return {"cells": [], "sheets": names, "sheet": sheet, "delimiter": None, "missing": True}
         pick = next((x for x in sheets if x[0] == sheet), sheets[0])
         shared = []
         if "xl/sharedStrings.xml" in z.namelist():
@@ -336,6 +339,36 @@ def compare_files(lpath: str, rpath: str, keys=None, opts=None, lsheet=None, rsh
     res.update({"left": {k: L[k] for k in ("header", "rows", "sheets", "sheet", "delimiter", "truncated", "exists")},
                 "right": {k: R[k] for k in ("header", "rows", "sheets", "sheet", "delimiter", "truncated", "exists")}})
     return res
+
+
+def sheet_names(path: str) -> list:
+    """The sheet names of a workbook in its own order (only xl/workbook.xml is read)."""
+    try:
+        with zipfile.ZipFile(io.BytesIO(archive.read(path))) as z:
+            wb = ET.fromstring(z.read("xl/workbook.xml"))
+    except (zipfile.BadZipFile, KeyError, ET.ParseError, OSError):
+        raise TableError(f"{os.path.basename(path)}: not a readable Excel workbook") from None
+    return [s.get("name") for s in wb.findall("m:sheets/m:sheet", _NS)]
+
+
+def workbook(lpath: str, rpath: str, opts=None, header=True) -> dict:
+    """Two workbooks like two folders (TBL-02): every sheet name of either side, in the left order then the right
+    one's new sheets, each with its status (same, diff, left_only, right_only) and its row counts."""
+    ln, rn = sheet_names(lpath), sheet_names(rpath)
+    out = []
+    for name in ln + [n for n in rn if n not in ln]:
+        e = {"name": name, "l": name in ln, "r": name in rn}
+        if e["l"] and e["r"]:
+            c = compare_files(lpath, rpath, None, opts, name, name, None, header)["counts"]
+            e["status"] = "same" if not (c["diff"] or c["left_only"] or c["right_only"]) else "diff"
+        else:
+            side = lpath if e["l"] else rpath
+            c = {"same": 0, "diff": 0, "left_only": 0, "right_only": 0, "cells": 0}
+            c["left_only" if e["l"] else "right_only"] = len(read(side, name, None, header)["rows"])
+            e["status"] = "left_only" if e["l"] else "right_only"
+        e["counts"] = c
+        out.append(e)
+    return {"sheets": out, "left": lpath, "right": rpath}
 
 
 def to_csv(res: dict) -> str:

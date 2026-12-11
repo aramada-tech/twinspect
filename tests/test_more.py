@@ -211,6 +211,38 @@ class MoreTests(TmpCase):
         self.assertEqual([(y["st"], y["d"]) for y in x["rows"]], [("diff", [1]), ("same", []), ("right_only", [])])
         self.assertEqual(tablediff.read(os.path.join(self.L, "b.xlsx"), "Data", header=False)["header"], ["A", "B"])
 
+    def test_tbl02_workbook_sheets_as_tabs(self):
+        def book(path, sheets):
+            files, ws, rels = {}, "", ""
+            for i, (name, rows) in enumerate(sheets.items(), 1):
+                body = "".join(f'<row r="{ri}">' + "".join(f'<c r="{chr(65 + ci)}{ri}" t="inlineStr"><is><t>{v}</t></is></c>'
+                                                         for ci, v in enumerate(row)) + "</row>" for ri, row in enumerate(rows, 1))
+                files[f"xl/worksheets/s{i}.xml"] = ('<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+                                                   f"<sheetData>{body}</sheetData></worksheet>")
+                ws += f'<sheet name="{name}" sheetId="{i}" r:id="r{i}"/>'
+                rels += f'<Relationship Id="r{i}" Target="worksheets/s{i}.xml" Type="x"/>'
+            files["xl/workbook.xml"] = ('<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://'
+                                        f'schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>{ws}</sheets></workbook>')
+            files["xl/_rels/workbook.xml.rels"] = ('<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                                                  f"{rels}</Relationships>")
+            zipped(path, files)
+        lp, rp = os.path.join(self.L, "w.xlsx"), os.path.join(self.R, "w.xlsx")
+        book(lp, {"Main": [["k", "v"], ["a", "1"], ["b", "2"]], "Same": [["x"], ["1"]], "Old": [["x"], ["1"], ["2"]]})
+        book(rp, {"Same": [["x"], ["1"]], "Main": [["k", "v"], ["a", "1"], ["b", "3"]], "New": [["y"], ["9"]]})
+        self.assertEqual(tablediff.sheet_names(rp), ["Same", "Main", "New"])
+        w = {s["name"]: s for s in tablediff.workbook(lp, rp)["sheets"]}
+        self.assertEqual(list(w), ["Main", "Same", "Old", "New"])                   # left order, then the right's new ones
+        self.assertEqual([w[n]["status"] for n in w], ["diff", "same", "left_only", "right_only"])
+        self.assertEqual(w["Main"]["counts"]["diff"], 1)
+        self.assertEqual(w["Old"]["counts"]["left_only"], 2)
+        self.assertEqual(w["New"]["counts"]["right_only"], 1)
+        x = tablediff.compare_files(lp, rp, None, None, "Old", "Old")                 # a sheet the right lacks: empty, not its first
+        self.assertTrue(x["right"]["exists"])
+        self.assertEqual((x["right"]["rows"], x["counts"]["left_only"]), ([], 2))
+        app = open(os.path.join(os.path.dirname(tablediff.__file__), "web", "app.js"), encoding="utf-8").read()
+        self.assertIn('api("workbook"', app)
+        self.assertIn('e.key === "PageDown"', app)
+
     def test_ui17_editor_command(self):
         p = os.path.join(self.tmp, "a b.c")
         self.assertIsNone(server.editor_cmd("", p, 3))

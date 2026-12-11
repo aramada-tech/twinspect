@@ -8,6 +8,7 @@ const TableView = (() => {
 
   function opts(t) {
     if (!t.tv) t.tv = Object.assign({ key: "", ignore_case: false, trim: true, numbers: true, header: true, q: "", lsheet: null, rsheet: null, cur: -1 }, store.get("tableOpts", {}), { cur: -1, q: "", key: "" });
+    if (t.sheet) { t.tv.lsheet = t.sheet; t.tv.rsheet = t.sheet; }     // a sheet tab of a workbook session (TBL-02)
     return t.tv;
   }
   async function mount(t, el) {
@@ -24,7 +25,7 @@ const TableView = (() => {
     }
     t.tres = res;
     const both = res.columns.filter((c) => c[1] != null && c[2] != null).map((c) => c[0]);
-    const sheets = (side) => { const s = res[side]; return s.sheets && s.sheets.length > 1 ? `<label>${side === "left" ? "Left" : "Right"} sheet</label><select id="tv-${side[0]}s">${s.sheets.map((n) => `<option ${n === s.sheet ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>` : ""; };
+    const sheets = (side) => { const s = res[side]; return !t.sheet && s.sheets && s.sheets.length > 1 ? `<label>${side === "left" ? "Left" : "Right"} sheet</label><select id="tv-${side[0]}s">${s.sheets.map((n) => `<option ${n === s.sheet ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>` : ""; };
     box.innerHTML = `<div class="tv-bar">
         <label>Match rows by</label><select id="tv-key"><option value="">Order (row by row)</option>${both.map((c) => `<option value="${esc(c)}" ${c === o.key ? "selected" : ""}>Key: ${esc(c)}</option>`).join("")}</select>
         ${sheets("left")}${sheets("right")}

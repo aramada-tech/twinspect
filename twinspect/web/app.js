@@ -195,17 +195,18 @@ const Twin = (() => {
   }
   const SESS_IC = {
     folder: '<svg width="14" height="12" viewBox="0 0 16 13"><path d="M1 2.2C1 1.5 1.5 1 2.2 1h3.6l1.6 1.6h6.4c.7 0 1.2.5 1.2 1.2v7.4c0 .7-.5 1.2-1.2 1.2H2.2C1.5 12.4 1 11.9 1 11.2z" fill="#e9b949" stroke="#8a6200" stroke-width=".8"/></svg>',
+    book: '<svg width="13" height="13" viewBox="0 0 13 13"><rect x=".5" y=".5" width="12" height="12" rx="1.5" fill="#fff" stroke="#1f7a45"/><path d="M.5 4.5h12M.5 8.5h12M4.5 .5v12" stroke="#1f7a45"/></svg>',
     file: '<svg width="12" height="14" viewBox="0 0 12 14"><path d="M1.5.5h6l3 3v9.5H1.5z" fill="#fff" stroke="#4a5a74"/><path d="M3.5 7h5M3.5 9.5h5" stroke="#d23b2e"/></svg>' };
   function drawSessions() {
     const n = $("#sessions");
     n.innerHTML = S.sessions.map((s) => `<div class="tab sess${s.id === S.sid ? " on" : ""}" data-id="${esc(s.id)}" title="${esc(s.left && s.right ? s.left + "\n" + s.right : s.title)}" role="tab">` +
-      `${SESS_IC[s.kind === "file" ? "file" : "folder"]}<span class="${(s.id === S.sid ? S.tabs : s.tabs).some((t) => t.dirty) ? "dirty" : ""}">${esc(s.title)}</span><button class="x" title="Close the session">✕</button></div>`).join("");
+      `${SESS_IC[s.book ? "book" : s.kind === "file" ? "file" : "folder"]}<span class="${(s.id === S.sid ? S.tabs : s.tabs).some((t) => t.dirty) ? "dirty" : ""}">${esc(s.title)}</span><button class="x" title="Close the session">✕</button></div>`).join("");
     $$(".tab", n).forEach((el) => {
       el.addEventListener("mousedown", (e) => { if (e.button === 1) { e.preventDefault(); closeSession(el.dataset.id); } });
       el.addEventListener("click", (e) => { if (e.target.closest(".x")) closeSession(el.dataset.id); else showSession(el.dataset.id); });
     });
     const s = curSession();
-    $("#tabs").hidden = !s || s.kind === "file";
+    $("#tabs").hidden = !s || (s.kind === "file" && !s.book);
   }
   function newSessionMenu(x, y) {
     menu(x, y, [{ label: "New folder compare", run: () => newSession("folder") }, { label: "New file compare", run: () => newSession("file") }]);
@@ -214,7 +215,7 @@ const Twin = (() => {
     if (S.sid) drawSessions();
     const n = $("#tabs");
     n.innerHTML = S.tabs.map((t) => `<div class="tab${t.id === S.active ? " on" : ""}" data-id="${esc(t.id)}" title="${esc(t.tip || t.title)}" role="tab">` +
-      `<span class="${t.dirty ? "dirty" : ""}">${esc(t.title)}</span>${t.kind === "folders" ? "" : '<button class="x" title="Close (Ctrl+W)">✕</button>'}</div>`).join("");
+      `${t.sheet ? `<i class="sh-dot sh-${t.sheetSt}"></i>` : ""}<span class="${t.dirty ? "dirty" : ""}">${esc(t.title)}</span>${t.sheet && t.sheetN ? `<em class="sh-n">${t.sheetN}</em>` : ""}${t.kind === "folders" || t.sheet ? "" : '<button class="x" title="Close (Ctrl+W)">✕</button>'}</div>`).join("");
     $$(".tab", n).forEach((el) => {
       el.addEventListener("mousedown", (e) => { if (e.button === 1) { e.preventDefault(); closeTab(el.dataset.id); } });
       el.addEventListener("click", (e) => { if (e.target.classList.contains("x")) closeTab(el.dataset.id); else if (el.dataset.id !== S.active) activate(el.dataset.id); });
@@ -239,15 +240,34 @@ const Twin = (() => {
     if (a.kind === "file" && b.kind === "file") {
       if (s && !Folders.hasResult() && s.kind !== "folder") {            // a new session given two files is a file session
         s.kind = "file"; s.title = fileTitle(l, r);
-        const keep = S.tabs.filter((t) => t.kind === "file");
+        const keep = S.tabs.filter((t) => t.kind === "file" && !t.sheet); s.book = false;
         S.tabs.length = 0; S.tabs.push(...keep);
       }
+      if (BOOK_RE.test(l) && BOOK_RE.test(r) && s && s.kind === "file") return openBook(s, l, r);
       return openFiles(l, r);
     }
     if (s && s.kind === "file") { newSession("folder", l, r); return; }  // folders typed into a file session: a session of their own
     if (s) s.kind = "folder";
     activate("folders");
     await Folders.compare(l, r);
+  }
+  const BOOK_RE = /\.(xlsx|xlsm)$/i;
+  // two Excel workbooks: the session is the workbook, each sheet a tab, like a folder of files (TBL-02)
+  async function openBook(s, l, r) {
+    let res;
+    try { res = await api("workbook", { left: l, right: r, opts: store.get("tableOpts", {}) }, { label: "Reading the sheets…" }); } catch (e) { return fail(e); }
+    if (res.error) { toast(res.error, true); return openFiles(l, r); }
+    s.book = true; s.title = fileTitle(l, r);
+    const was = S.active;
+    S.tabs.length = 0;
+    for (const sh of res.sheets) {
+      const c = sh.counts, n = c.diff + c.left_only + c.right_only;
+      const what = sh.status === "same" ? "identical" : sh.status === "left_only" ? "only in the left workbook" : sh.status === "right_only" ? "only in the right workbook" : n + " row(s) differ";
+      S.tabs.push({ id: "f:" + l + "|" + r + "#" + sh.name, kind: "file", title: sh.name, sheet: sh.name, sheetSt: sh.status, sheetN: n,
+        tip: sh.name + ": " + what, left: l, right: r });
+    }
+    const first = S.tabs.find((t) => t.id === was) || S.tabs.find((t) => t.sheetSt !== "same") || S.tabs[0];
+    S.active = null; activate(first.id);
   }
   const fileTitle = (l, r) => baseName(l) === baseName(r) || !baseName(r) ? baseName(l) : baseName(l) + " ↔ " + baseName(r);
   function openFiles(l, r, title, extra) {
@@ -452,7 +472,7 @@ const Twin = (() => {
       ["Click / Shift+click a line", "Select lines in a file tab (Shift+↑/↓ extends, Esc clears)"],
       ["Alt+→ / Alt+←", "File tab: copy the selected lines, the current difference or the selected XML change"],
       ["Alt+Z", "File tab: wrap long lines on / off"],
-      ["Ctrl+W", "Close the file tab"], ["Ctrl+F", "Find a name (folders) / find in the files (file tab)"], ["F3 / Shift+F3", "File tab: next / previous match"], ["Ctrl+G", "File tab: go to a line"], ["Ctrl+E", "Open the file in your editor (Tools > Editor)"], ["Ctrl+Shift+L", "Folders: the file filter (e.g. *.c;*.h, -*.bak leaves out)"], ["Esc", "Close a dialog or menu"]];
+      ["Ctrl+W", "Close the file tab"], ["Ctrl+PgUp / Ctrl+PgDn", "Previous / next tab (in two Excel workbooks: the sheets)"], ["Ctrl+F", "Find a name (folders) / find in the files (file tab)"], ["F3 / Shift+F3", "File tab: next / previous match"], ["Ctrl+G", "File tab: go to a line"], ["Ctrl+E", "Open the file in your editor (Tools > Editor)"], ["Ctrl+Shift+L", "Folders: the file filter (e.g. *.c;*.h, -*.bak leaves out)"], ["Esc", "Close a dialog or menu"]];
     modal("Keyboard shortcuts", `<div class="keys">${k.map(([a, b]) => `<span><kbd>${esc(a)}</kbd></span><span>${esc(b)}</span>`).join("")}</div>
       <p class="muted" style="margin-top:14px">Twinspect ${esc(S.info.version)} · settings and backups in ${esc(S.info.home)}</p>`);
   }
@@ -634,6 +654,10 @@ const Twin = (() => {
     if (e.key === "F1") { e.preventDefault(); return helpDialog(); }
     if (e.key === "F5" && (e.ctrlKey || e.shiftKey)) { e.preventDefault(); return FileDiff.refreshAll(); }
     if (e.key === "F5") { e.preventDefault(); return t && t.kind === "file" ? FileDiff.refresh(t) : compare(); }
+    if (e.ctrlKey && (e.key === "PageUp" || e.key === "PageDown") && S.tabs.length > 1) {          // next / previous tab (sheet)
+      e.preventDefault(); const i = S.tabs.findIndex((x) => x.id === S.active), k = (i + (e.key === "PageDown" ? 1 : -1) + S.tabs.length) % S.tabs.length;
+      return activate(S.tabs[k].id);
+    }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "w") { e.preventDefault(); if (t) closeTab(t.id); return; }
     if (t && VIEWS[t.kind].key) VIEWS[t.kind].key(t, e);
     if (e.defaultPrevented) return;

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.0.010 - 2026-12-11
+
+- Two Excel workbooks open as one session with a tab per sheet, like a folder of files: each tab shows whether the
+  sheet is identical, differs (and how many rows), or is only on one side. Ctrl+PgUp / Ctrl+PgDn move between sheets.
+
 ## 0.1.0.009 - 2026-12-11
 
 - File view: Find in both files (Ctrl+F, F3 / Shift+F3), every match marked; Go to line (Ctrl+G).

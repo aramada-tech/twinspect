@@ -7,7 +7,7 @@ that no test proves.
 
 Rows marked *browser* are proved by the browser run on the made-up demo (`demo/make_demo.py`), not by the gate.
 
-**Total: 76 requirements.**
+**Total: 77 requirements.**
 
 | Area | Count |
 |---|---|
@@ -148,6 +148,7 @@ Rows marked *browser* are proved by the browser run on the made-up demo (`demo/m
 | ID | Ver | Requirement | Status |
 |---|---|---|---|
 | TBL-01 | v1 | CSV, TSV and Excel files (.csv .tsv .tab .xlsx .xlsm; Excel read without any add-on) SHALL open as two tables side by side (Table / Text switch; Excel only as a table): columns paired by header name, rows paired by a chosen key column (the same key = the same row, wherever it is) or by order (equal rows matched, changed rows paired by likeness), changed cells marked, rows on one side only coloured; options header row, ignore case, trim spaces, numbers by value (1.0 = 1); a sheet to pick on each side (the same name by default); filter rows, Only changes, Next / Prev, Save as CSV (status and both values of each column). | Proposed; awaiting confirmation. |
+| TBL-02 | v1 | Two Excel workbooks (.xlsx .xlsm) compared in a new compare SHALL open as one session, the workbook, with one tab per sheet like the files of a folder: every sheet name of either workbook (the left's order, then the right's new sheets), each tab marked identical, differs (with its number of changed rows), only left or only right; the first differing sheet opens; each tab is the table compare of that sheet on both sides (a sheet one side lacks shows as an empty table); Ctrl+PgUp / Ctrl+PgDn go to the previous / next sheet. | Proposed; awaiting confirmation. |
 
 ## Report
 
