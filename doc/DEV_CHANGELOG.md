@@ -1,5 +1,10 @@
 # Developer changelog (why)
 
+## 0.1.0.017 - 2026-12-11
+
+- The maintainer confirmed TBL-01 v2, TBL-02, UI-18 v2, UI-19, UI-20 and MCP-05. The area counts at the top of
+  doc/REQUIREMENTS.md brought up to date.
+
 ## 0.1.0.016 - 2026-12-11
 
 - Asked: make the folder a Gemini extension, the code in mcp-servers/twinspect, the launchers in studio. MCP-05:
