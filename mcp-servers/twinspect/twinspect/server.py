@@ -26,10 +26,12 @@ from .version import FULL, PRODUCT
 
 
 def web_dir() -> str:
+    """The window's page: studio/web of the extension (or of the packed exe)."""
     base = getattr(sys, "_MEIPASS", None)
     if base:
-        return os.path.join(base, "twinspect", "web")
-    return os.path.join(os.path.dirname(os.path.abspath(__file__)), "web")
+        return os.path.join(base, "studio", "web")
+    repo = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+    return os.path.join(repo, "studio", "web")
 
 
 TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css",

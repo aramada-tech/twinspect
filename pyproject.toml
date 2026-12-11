@@ -23,6 +23,8 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
 packages = ["twinspect"]
+package-dir = { "" = "mcp-servers/twinspect" }
 
-[tool.setuptools.package-data]
-twinspect = ["web/*"]
+# The extension runs from its folder (gemini-extension.json: uv run --project <extension>): never installed.
+[tool.uv]
+package = false

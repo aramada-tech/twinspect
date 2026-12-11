@@ -8,7 +8,7 @@ import sys
 import unittest
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path[:0] = [REPO, os.path.join(REPO, "tests")]
+sys.path[:0] = [os.path.join(REPO, "mcp-servers", "twinspect"), os.path.join(REPO, "tests")]
 
 
 def tests_of(suite):

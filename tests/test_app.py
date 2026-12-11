@@ -14,7 +14,7 @@ from helpers import REPO, TmpCase, write
 from twinspect import cli, report, server
 from twinspect import folders as F
 
-WEB = os.path.join(REPO, "twinspect", "web")
+WEB = os.path.join(REPO, "studio", "web")
 
 
 def _src(name):
@@ -186,7 +186,8 @@ class CliTests(TmpCase):
         self.assertIn("-int a;\n+int b;", out)
 
     def test_cli03_module_runs(self):
-        r = subprocess.run([sys.executable, "-m", "twinspect", "--version"], cwd=REPO, capture_output=True, text=True)
+        r = subprocess.run([sys.executable, "-m", "twinspect", "--version"], cwd=os.path.join(REPO, "mcp-servers", "twinspect"),
+                           capture_output=True, text=True)
         self.assertIn("Twinspect", r.stdout)
 
     def test_rpt01_report_text(self):

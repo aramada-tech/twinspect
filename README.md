@@ -143,12 +143,14 @@ and exact answers it cannot make up:
 Every tool only reads; none copies, deletes or saves. Each takes the same rules as the window (for example
 `"rules": {"ignore_preset": ["dates", "generated"], "ignore_comments": true}`) and cuts long answers with a note.
 
-Add it to any MCP host's configuration:
+Twinspect is a Gemini CLI extension as it is: `gemini-extension.json` starts the server
+(`mcp-servers/twinspect/twinspect_mcp.py`) and `GEMINI.md` tells the assistant when to use which tool. Install it
+with `gemini extensions install <this folder>`, or add it to any MCP host's configuration:
 
 ```json
 {
   "mcpServers": {
-    "twinspect": { "command": "python", "args": ["-m", "twinspect", "mcp"], "cwd": "C:\\tools\\twinspect" }
+    "twinspect": { "command": "python", "args": ["C:\\tools\\twinspect\\mcp-servers\\twinspect\\twinspect_mcp.py"] }
   }
 }
 ```
@@ -173,13 +175,16 @@ Keyboard first (F1 lists the keys) and it works offline.
 ## Start
 
 ```
-Windows:  double-click Twinspect.bat            (or:  Twinspect.bat  C:\work\old  C:\work\new)
-Any OS:   python -m twinspect [LEFT RIGHT]
+Windows:  double-click studio\Twinspect.bat     (or:  studio\Twinspect.bat  C:\work\old  C:\work\new)
+Linux:    studio/twinspect.sh [LEFT RIGHT]
+Any OS:   python -m twinspect [LEFT RIGHT]       (from mcp-servers/twinspect)
 ```
 
 Without a Chromium browser, the window opens in the default browser.
 
 ## Command line
+
+From `mcp-servers/twinspect` (or with it on `PYTHONPATH`):
 
 ```
 python -m twinspect compare LEFT RIGHT [--filter diffs] [--method content|quick] [--flat] [--files-only] [--no-zip]
@@ -209,7 +214,7 @@ Exit codes: 0 = identical, 1 = differences, 2 = error - so a script or a CI job 
 
 ## One file for colleagues without Python
 
-`build_exe.bat` builds `dist\Twinspect.exe` with PyInstaller (fetched for that build only).
+`studio\build_exe.bat` builds `dist\Twinspect.exe` with PyInstaller (fetched for that build only).
 
 ## Where things are kept
 

@@ -1,5 +1,15 @@
 # Developer changelog (why)
 
+## 0.1.0.016 - 2026-12-11
+
+- Asked: make the folder a Gemini extension, the code in mcp-servers/twinspect, the launchers in studio. MCP-05:
+  git mv (history kept): twinspect/ -> mcp-servers/twinspect/twinspect/, its web/ -> studio/web/, Twinspect.bat,
+  twinspect.sh, build_exe.bat, scripts/exe_main.py -> studio/. New: gemini-extension.json (uv run --project, the
+  entry mcp-servers/twinspect/twinspect_mcp.py), GEMINI.md, pyproject package-dir + [tool.uv] package = false (no build
+  step, no download). server.web_dir(): <repo>/studio/web, in the exe <_MEIPASS>/studio/web (build_exe --add-data
+  studio\\web, --paths mcp-servers\\twinspect). Launchers cd to mcp-servers/twinspect before -m twinspect;
+  open_in_window's cwd is the package's parent, unchanged. The test starts twinspect_mcp.py and lists the tools.
+
 ## 0.1.0.015 - 2026-12-11
 
 - Asked: "make it close faster like a GUI tool". The server ended 180 s after the last ping. UI-20: each page has

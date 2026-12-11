@@ -7,7 +7,7 @@ that no test proves.
 
 Rows marked *browser* are proved by the browser run on the made-up demo (`demo/make_demo.py`), not by the gate.
 
-**Total: 80 requirements.**
+**Total: 81 requirements.**
 
 | Area | Count |
 |---|---|
@@ -145,6 +145,7 @@ Rows marked *browser* are proved by the browser run on the made-up demo (`demo/m
 | MCP-02 | v1 | Tools SHALL answer briefly: compare_folders (counts, then one line per file under a filter with a mark and the newer side), diff_files (a unified diff, as git), xml_compare (changes with their path, or the side-by-side table of XML-07, only differences by default), search_text (files that hold a text, lines per side, first line). Every tool SHALL take the comparison rules (CMP-13 presets included) and a limit; longer answers SHALL be cut with a note of how many more. | Proposed; awaiting confirmation. |
 | MCP-03 | v1 | No MCP tool SHALL copy, delete or save: the compared folders SHALL be unchanged after any call. A wrong path, filter, preset or pattern SHALL be an error answer (isError), never a stopped server; an unknown tool SHALL be a JSON-RPC error. | Proposed; awaiting confirmation. |
 | MCP-04 | v1 | open_in_window SHALL start the Twinspect window on two folders or two files for a person to review, and refuse a folder against a file. | Proposed; awaiting confirmation. |
+| MCP-05 | v1 | The repository SHALL be a Gemini CLI extension as it is: `gemini-extension.json` at the top starts the MCP server `mcp-servers/twinspect/twinspect_mcp.py` (through `uv run --project` the extension's folder, never installed as a package) and names `GEMINI.md`, which lists every MCP tool and when to use it. The code SHALL live in `mcp-servers/twinspect/twinspect/`, the window's page in `studio/web/`, the launchers and the exe build in `studio/`. | Proposed; awaiting confirmation. |
 
 ## Tables
 

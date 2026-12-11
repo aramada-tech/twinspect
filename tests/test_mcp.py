@@ -3,6 +3,7 @@ import hashlib
 import io
 import json
 import os
+import sys
 from unittest import mock
 
 from helpers import TmpCase, write
@@ -109,6 +110,32 @@ class McpTests(TmpCase):
             self.assertTrue(bad and t.startswith("Error:"), (name, t))
         r = mcp.handle({"jsonrpc": "2.0", "id": 9, "method": "tools/call", "params": {"name": "rm_rf"}})
         self.assertEqual(r["error"]["code"], -32602)
+
+    def test_mcp05_gemini_extension_starts_the_server(self):
+        import json
+        import subprocess
+        repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        ext = json.load(open(os.path.join(repo, "gemini-extension.json"), encoding="utf-8"))
+        self.assertEqual(ext["contextFileName"], "GEMINI.md")
+        srv = ext["mcpServers"]["twinspect"]
+        self.assertEqual(srv["command"], "uv")
+        entry = srv["args"][-1].replace("${extensionPath}", repo).replace("${/}", os.sep)
+        self.assertTrue(os.path.isfile(entry), entry)
+        self.assertIn("package = false", open(os.path.join(repo, "pyproject.toml"), encoding="utf-8").read())
+        guide = open(os.path.join(repo, "GEMINI.md"), encoding="utf-8").read()
+        for t in mcp.TOOLS:
+            self.assertIn(f"`{t['name']}`", guide)                                 # every tool explained
+        for d in ("studio/web/index.html", "studio/Twinspect.bat", "studio/twinspect.sh", "studio/build_exe.bat", "studio/exe_main.py"):
+            self.assertTrue(os.path.isfile(os.path.join(repo, d)), d)
+        msgs = [{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18", "capabilities": {},
+                 "clientInfo": {"name": "test", "version": "1"}}},
+                {"jsonrpc": "2.0", "method": "notifications/initialized"},
+                {"jsonrpc": "2.0", "id": 2, "method": "tools/list"}]
+        r = subprocess.run([sys.executable, entry], input="\n".join(json.dumps(m) for m in msgs) + "\n",
+                           capture_output=True, text=True, timeout=60, cwd=repo)            # started from any folder
+        answers = [json.loads(x) for x in r.stdout.splitlines() if x.strip()]
+        self.assertEqual(answers[0]["result"]["serverInfo"]["name"], "twinspect")
+        self.assertEqual(sorted(t["name"] for t in answers[1]["result"]["tools"]), sorted(t["name"] for t in mcp.TOOLS))
 
     def test_mcp04_open_in_window_starts_the_window_only(self):
         with mock.patch("subprocess.Popen") as po:

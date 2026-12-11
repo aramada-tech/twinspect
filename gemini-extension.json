@@ -1,0 +1,25 @@
+{
+  "name": "twinspect",
+  "version": "0.1.0",
+  "description": "Twinspect: compare two folders or two files - text, XML / ARXML by structure, Excel / CSV tables - read only, with a window for a person to review.",
+  "contextFileName": "GEMINI.md",
+  "mcpServers": {
+    "twinspect": {
+      "command": "uv",
+      "args": [
+        "run",
+        "--project",
+        "${extensionPath}",
+        "python",
+        "-u",
+        "${extensionPath}${/}mcp-servers${/}twinspect${/}twinspect_mcp.py"
+      ],
+      "cwd": "${workspacePath}",
+      "timeout": 120000,
+      "env": {
+        "PYTHONUTF8": "1",
+        "PYTHONIOENCODING": "utf-8"
+      }
+    }
+  }
+}

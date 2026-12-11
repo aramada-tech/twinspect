@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.0.016 - 2026-12-11
+
+- Twinspect is a Gemini CLI extension as it is: `gemini-extension.json` and `GEMINI.md` at the top. The code moved to
+  `mcp-servers/twinspect/`, the window's page to `studio/web/`, `Twinspect.bat`, `twinspect.sh` and `build_exe.bat`
+  to `studio/`.
+
 ## 0.1.0.015 - 2026-12-11
 
 - Closing the window ends Twinspect within a few seconds (was about 3 minutes); a reload keeps it running.

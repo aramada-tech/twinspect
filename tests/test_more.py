@@ -227,13 +227,13 @@ class MoreTests(TmpCase):
         app2.r_bye({"page": "x"}); app2.bye_at = 1001.0
         self.assertFalse(app2.should_stop(1010.0))                      # another window still open
         self.assertTrue(app2.should_stop(1091.0))                       # ... until it is silent 90 s
-        js = open(os.path.join(os.path.dirname(server.__file__), "web", "app.js"), encoding="utf-8").read()
+        js = open(os.path.join(server.web_dir(), "app.js"), encoding="utf-8").read()
         self.assertIn('window.addEventListener("pagehide"', js); self.assertIn('navigator.sendBeacon("/api/bye"', js)
 
     def test_ui19_about_lists_every_feature_group(self):
-        web = os.path.join(os.path.dirname(tablediff.__file__), "web")
+        from twinspect import server as _srv; web = _srv.web_dir()
         js = open(os.path.join(web, "about.js"), encoding="utf-8").read()
-        req = open(os.path.join(os.path.dirname(web), "..", "doc", "REQUIREMENTS.md"), encoding="utf-8").read()
+        req = open(os.path.join(web, "..", "..", "doc", "REQUIREMENTS.md"), encoding="utf-8").read()
         for sec in re.findall(r"^## (.+)$", req, re.M):
             if sec.strip() in ("Requirements", "How to read"):
                 continue
@@ -242,7 +242,7 @@ class MoreTests(TmpCase):
         self.assertIn('<script src="about.js"></script>', open(os.path.join(web, "index.html"), encoding="utf-8").read())
 
     def test_tbl01_two_panes_side_by_side(self):
-        web = os.path.join(os.path.dirname(tablediff.__file__), "web")
+        from twinspect import server as _srv; web = _srv.web_dir()
         js = open(os.path.join(web, "tableview.js"), encoding="utf-8").read()
         css = open(os.path.join(web, "app.css"), encoding="utf-8").read()
         self.assertIn('id="tv-hl"', js); self.assertIn('id="tv-hr"', js)                 # a scroll bar under each pane
@@ -278,12 +278,12 @@ class MoreTests(TmpCase):
         x = tablediff.compare_files(lp, rp, None, None, "Old", "Old")                 # a sheet the right lacks: empty, not its first
         self.assertTrue(x["right"]["exists"])
         self.assertEqual((x["right"]["rows"], x["counts"]["left_only"]), ([], 2))
-        app = open(os.path.join(os.path.dirname(tablediff.__file__), "web", "app.js"), encoding="utf-8").read()
+        app = open(os.path.join(server.web_dir(), "app.js"), encoding="utf-8").read()
         self.assertIn('api("workbook"', app)
         self.assertIn('e.key === "PageDown"', app)
 
     def test_ui18_compare_all_and_select_hides_same(self):
-        web = os.path.join(os.path.dirname(tablediff.__file__), "web")
+        from twinspect import server as _srv; web = _srv.web_dir()
         fj = open(os.path.join(web, "folders.js"), encoding="utf-8").read()
         aj = open(os.path.join(web, "app.js"), encoding="utf-8").read()
         self.assertIn("label: `Compare all (${F.sel.size} selected)`, run: compareSelected", fj)
