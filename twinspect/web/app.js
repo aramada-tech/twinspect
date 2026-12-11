@@ -540,7 +540,7 @@ const Twin = (() => {
         { label: "History (undo)…", run: historyDialog }];
       case "help": return [
         { label: "Keyboard shortcuts", key: "F1", run: helpDialog },
-        { label: "About Twinspect", run: () => modal("About Twinspect", `<p><b>Twinspect</b> ${esc(S.info.version)}</p><p class="muted">Compare folders and files side by side. Settings and backups in ${esc(S.info.home)}.</p>`) }];
+        { label: "About Twinspect", run: () => modal("About Twinspect", aboutHtml(S.info.version, S.info.home), null, { wide: true }) }];
       default: return [];
     }
   }

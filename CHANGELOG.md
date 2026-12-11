@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.0.014 - 2026-12-11
+
+- Help > About Twinspect lists everything Twinspect can do, by group.
+
 ## 0.1.0.013 - 2026-12-11
 
 - Select the differences now shows only the files that differ on both sides (no orphans); every Select item shows

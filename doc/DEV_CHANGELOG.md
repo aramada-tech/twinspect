@@ -1,5 +1,10 @@
 # Developer changelog (why)
 
+## 0.1.0.014 - 2026-12-11
+
+- Asked: put the feature list in the About. UI-19: web/about.js (ABOUT_FEATURES, one group per section of
+  REQUIREMENTS.md, the test keeps them in step; aboutHtml), wide dialog, two-column grid scrolling inside.
+
 ## 0.1.0.013 - 2026-12-11
 
 - Reported: "when I select differences, no orphans, I expect only the different files to appear, not everything; the

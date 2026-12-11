@@ -438,3 +438,8 @@ mark .ws-s::before, mark .ws-t::before { color: var(--word); opacity: .9; }
 .tab .sh-dot.sh-left_only { background: var(--left); }
 .tab .sh-dot.sh-right_only { background: var(--right); }
 .tab .sh-n { font-style: normal; font-size: 11px; color: var(--diff); }
+.about { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 10px 22px; align-items: start; max-height: 62vh; overflow-y: auto; padding-right: 6px; }
+.about section { margin: 0; }
+.about h4 { margin: 0 0 4px; color: var(--acc); font-size: 13px; }
+.about ul { margin: 0; padding-left: 18px; }
+.about li { font-size: 12.5px; margin: 2px 0; line-height: 1.35; }

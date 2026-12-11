@@ -1,5 +1,6 @@
 """Zip as folders, sync, patch, bytes, tables, the editor command (0.1.0.009)."""
 import os
+import re
 import shutil
 import subprocess
 import zipfile
@@ -210,6 +211,17 @@ class MoreTests(TmpCase):
         self.assertEqual(x["left"]["rows"], [["speed", "10"], ["limit", "2.5"]])
         self.assertEqual([(y["st"], y["d"]) for y in x["rows"]], [("diff", [1]), ("same", []), ("right_only", [])])
         self.assertEqual(tablediff.read(os.path.join(self.L, "b.xlsx"), "Data", header=False)["header"], ["A", "B"])
+
+    def test_ui19_about_lists_every_feature_group(self):
+        web = os.path.join(os.path.dirname(tablediff.__file__), "web")
+        js = open(os.path.join(web, "about.js"), encoding="utf-8").read()
+        req = open(os.path.join(os.path.dirname(web), "..", "doc", "REQUIREMENTS.md"), encoding="utf-8").read()
+        for sec in re.findall(r"^## (.+)$", req, re.M):
+            if sec.strip() in ("Requirements", "How to read"):
+                continue
+            self.assertIn(f'["{sec.strip()}", [', js, sec)                   # one group per requirement section
+        self.assertIn("aboutHtml(S.info.version, S.info.home)", open(os.path.join(web, "app.js"), encoding="utf-8").read())
+        self.assertIn('<script src="about.js"></script>', open(os.path.join(web, "index.html"), encoding="utf-8").read())
 
     def test_tbl01_two_panes_side_by_side(self):
         web = os.path.join(os.path.dirname(tablediff.__file__), "web")

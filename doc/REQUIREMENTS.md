@@ -7,7 +7,7 @@ that no test proves.
 
 Rows marked *browser* are proved by the browser run on the made-up demo (`demo/make_demo.py`), not by the gate.
 
-**Total: 78 requirements.**
+**Total: 79 requirements.**
 
 | Area | Count |
 |---|---|
@@ -119,6 +119,7 @@ Rows marked *browser* are proved by the browser run on the made-up demo (`demo/m
 | UI-16 | v1 | *browser* The mouse wheel SHALL scroll both files wherever the pointer is on the compare (either side, the strip between them, the file headers; in the XML table the map too). PageUp / PageDown, Home / End and ↑ / ↓ (nothing selected) SHALL scroll the file tab wherever the focus is, also right after a toolbar button; in the XML table they move the selected row by a page, to the first or the last. | Proposed; awaiting confirmation. |
 | UI-17 | v1 | Tools ▸ Editor SHALL name the program files open in (empty = each file's own program; ready choices; any command with {path} and {line}). Open in the editor (Ctrl+E, right-click in the folder list and in the file view, More ▾) SHALL open the file at the current line for VS Code, Notepad++, Sublime, Vim, Emacs and JetBrains IDEs; Show in its folder SHALL open the file manager with the file selected. A file inside a zip SHALL be copied out read only first. | Proposed; awaiting confirmation. |
 | UI-18 | v2 | In the folder compare, right-click with several rows selected (or on a folder) SHALL offer "Compare all (N selected)": every selected file pair opens in its own tab, and of a selected folder the files that differ (asking first above 30 files); also in Edit > Compare all selected. Every "Select ..." item that picks differences (the differences, the orphans, left / right only, newer on either side; toolbar Select menu and Edit menu) SHALL first switch the view to exactly the files it selects (v2): the differences -> Differences, both sides only (no orphans); the orphans -> One side only; left / right only; newer on the left / right. | Proposed; awaiting confirmation. |
+| UI-19 | v1 | Help > About Twinspect SHALL list what Twinspect can do, grouped like the requirements (folder compare, file compare, XML compare, tables, search, file operations, window, security, command line, MCP server, report), with the version and the settings folder. | Proposed; awaiting confirmation. |
 
 ## Security
 
