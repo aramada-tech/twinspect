@@ -7,7 +7,7 @@ that no test proves.
 
 Rows marked *browser* are proved by the browser run on the made-up demo (`demo/make_demo.py`), not by the gate.
 
-**Total: 77 requirements.**
+**Total: 78 requirements.**
 
 | Area | Count |
 |---|---|
@@ -118,6 +118,7 @@ Rows marked *browser* are proved by the browser run on the made-up demo (`demo/m
 | UI-15 | v1 | *browser* A menu bar SHALL offer Session (new folder / file compare, save, saved and recent, close tab / session), Actions (compare, refresh, refresh everything, copy right / left, delete, compare the selected files, swap), Edit (undo, history, select all / differences / orphans, clear), Search (find a name, next / previous difference), View (filters, the three views, always show folders, minor, expand / collapse, light / dark), Tools (rules, report, history) and Help (shortcuts, about). Each entry SHALL do what its button or key does and SHALL be greyed where it does not apply to the shown tab. | Proposed; awaiting confirmation. |
 | UI-16 | v1 | *browser* The mouse wheel SHALL scroll both files wherever the pointer is on the compare (either side, the strip between them, the file headers; in the XML table the map too). PageUp / PageDown, Home / End and ↑ / ↓ (nothing selected) SHALL scroll the file tab wherever the focus is, also right after a toolbar button; in the XML table they move the selected row by a page, to the first or the last. | Proposed; awaiting confirmation. |
 | UI-17 | v1 | Tools ▸ Editor SHALL name the program files open in (empty = each file's own program; ready choices; any command with {path} and {line}). Open in the editor (Ctrl+E, right-click in the folder list and in the file view, More ▾) SHALL open the file at the current line for VS Code, Notepad++, Sublime, Vim, Emacs and JetBrains IDEs; Show in its folder SHALL open the file manager with the file selected. A file inside a zip SHALL be copied out read only first. | Proposed; awaiting confirmation. |
+| UI-18 | v1 | In the folder compare, right-click with several rows selected (or on a folder) SHALL offer "Compare all (N selected)": every selected file pair opens in its own tab, and of a selected folder the files that differ (asking first above 30 files); also in Edit > Compare all selected. Every "Select ..." item that picks differences (the differences, the orphans, left / right only, newer on either side; toolbar Select menu and Edit menu) SHALL first hide the identical files (view switched to Differences) when the view shows them. | Proposed; awaiting confirmation. |
 
 ## Security
 

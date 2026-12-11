@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.0.011 - 2026-12-11
+
+- Right-click on several selected files: Compare all, each pair in its own tab (of a selected folder, the files that
+  differ). Also Edit > Compare all selected.
+- Select the differences / orphans / left only / right only / newer first hides the identical files.
+
 ## 0.1.0.010 - 2026-12-11
 
 - Two Excel workbooks open as one session with a tab per sheet, like a folder of files: each tab shows whether the

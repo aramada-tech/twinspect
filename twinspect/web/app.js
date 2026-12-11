@@ -507,8 +507,9 @@ const Twin = (() => {
         { label: "Undo the last copy, delete or save", key: "Ctrl+Z", run: () => undo() },
         { label: "History…", run: historyDialog }, "-",
         { label: "Select all shown", key: "Ctrl+A", disabled: !inFolders, run: () => Folders.selectWhere(() => true) },
-        { label: "Select the differences", disabled: !inFolders, run: () => Folders.selectWhere((n) => n.kind === "file" && Folders.fileMatch(n, "diffs_no_orphans")) },
-        { label: "Select the orphans", disabled: !inFolders, run: () => Folders.selectWhere((n) => n.status === "left_only" || n.status === "right_only") },
+        { label: "Select the differences", disabled: !inFolders, run: () => Folders.selectDiffs((n) => n.kind === "file" && Folders.fileMatch(n, "diffs_no_orphans")) },
+        { label: "Select the orphans", disabled: !inFolders, run: () => Folders.selectDiffs((n) => n.status === "left_only" || n.status === "right_only") },
+        { label: "Compare all selected", disabled: !inFolders, run: () => Folders.compareSelected() },
         { label: "Clear the selection", disabled: !inFolders, run: () => Folders.selectWhere(() => false) }];
       case "search": return [
         { label: "Find a name", key: "Ctrl+F", disabled: !inFolders, run: () => Folders.find() },

@@ -1,5 +1,13 @@
 # Developer changelog (why)
 
+## 0.1.0.011 - 2026-12-11
+
+- Asked: "when I right-click multiple files I want the option to compare all, and if I use any of the diffs menu
+  it will hide the same". UI-18: folders.js compareSelected (selected file rows + differing files under selected
+  folders, de-duplicated by key, confirm above 30) and selectDiffs (switches an All / Both sides / Identical view to
+  Differences, then selects among the rows shown). Read "diffs menu" as the Select menu's difference items; the
+  Differences view filters already hid the same.
+
 ## 0.1.0.010 - 2026-12-11
 
 - Asked: "the session is the Excel file and it loads all the sheets as tabs, as if the workbook were a folder".

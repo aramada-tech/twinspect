@@ -243,6 +243,19 @@ class MoreTests(TmpCase):
         self.assertIn('api("workbook"', app)
         self.assertIn('e.key === "PageDown"', app)
 
+    def test_ui18_compare_all_and_select_hides_same(self):
+        web = os.path.join(os.path.dirname(tablediff.__file__), "web")
+        fj = open(os.path.join(web, "folders.js"), encoding="utf-8").read()
+        aj = open(os.path.join(web, "app.js"), encoding="utf-8").read()
+        self.assertIn("label: `Compare all (${F.sel.size} selected)`, run: compareSelected", fj)
+        self.assertIn("Folders.compareSelected()", aj)
+        body = fj.split("function selectDiffs(pred) {", 1)[1].split("\n  }", 1)[0]
+        self.assertIn('setFilter("diffs")', body)
+        for lab in ("Select the differences", "Select the orphans (one side only)", "Select left only", "Select right only",
+                    "Select newer on the left", "Select newer on the right"):
+            self.assertIn(f'label: "{lab}", run: () => selectDiffs(', fj)
+        self.assertNotIn("Folders.selectWhere((n) => n.status", aj)          # Edit menu hides the same too
+
     def test_ui17_editor_command(self):
         p = os.path.join(self.tmp, "a b.c")
         self.assertIsNone(server.editor_cmd("", p, 3))

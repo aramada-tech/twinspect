@@ -205,12 +205,12 @@ const Folders = (() => {
     $("#tb-sel", el).addEventListener("click", () => selectWhere(() => true));
     dd("#tb-sel-dd", () => [
       { label: "Select all shown", key: "Ctrl+A", run: () => selectWhere(() => true) },
-      { label: "Select the differences", run: () => selectWhere((n) => n.kind === "file" && fileMatch(n, "diffs_no_orphans")) },
-      { label: "Select the orphans (one side only)", run: () => selectWhere((n) => n.status === "left_only" || n.status === "right_only") },
-      { label: "Select left only", run: () => selectWhere((n) => n.status === "left_only") },
-      { label: "Select right only", run: () => selectWhere((n) => n.status === "right_only") },
-      { label: "Select newer on the left", run: () => selectWhere((n) => n.kind === "file" && n.newer === "left") },
-      { label: "Select newer on the right", run: () => selectWhere((n) => n.kind === "file" && n.newer === "right") },
+      { label: "Select the differences", run: () => selectDiffs((n) => n.kind === "file" && fileMatch(n, "diffs_no_orphans")) },
+      { label: "Select the orphans (one side only)", run: () => selectDiffs((n) => n.status === "left_only" || n.status === "right_only") },
+      { label: "Select left only", run: () => selectDiffs((n) => n.status === "left_only") },
+      { label: "Select right only", run: () => selectDiffs((n) => n.status === "right_only") },
+      { label: "Select newer on the left", run: () => selectDiffs((n) => n.kind === "file" && n.newer === "left") },
+      { label: "Select newer on the right", run: () => selectDiffs((n) => n.kind === "file" && n.newer === "right") },
       "-", { label: "Clear the selection", key: "Esc", run: () => selectWhere(() => false) }]);
     $("#tb-files", el).addEventListener("click", () => Folders.openSelected());
     $("#tb-ref", el).addEventListener("click", () => refresh());
@@ -324,6 +324,22 @@ const Folders = (() => {
     if (F.sel.size && F.cur < 0) F.cur = F.rows.findIndex((r) => F.sel.has(key(r.n)));
     draw(); summary();
     if (F.sel.size) status(`${F.sel.size} selected`);
+  }
+  // a "Select ..." item that picks differences: identical files are hidden first (UI-18)
+  function selectDiffs(pred) {
+    if (["all", "no_orphans", "same", ""].includes(S.filter || "")) setFilter("diffs");
+    selectWhere(pred);
+  }
+  // every selected file pair, and the differing files inside selected folders, opened as tabs (UI-18)
+  async function compareSelected() {
+    const out = [], seen = new Set();
+    const add = (n) => { const k = key(n); if (!seen.has(k)) { seen.add(k); out.push(n); } };
+    const walk = (n) => { for (const c of n.children || []) { if (c.kind === "file") { if (fileMatch(c, "diffs")) add(c); } else walk(c); } };
+    for (const r of F.rows) if (F.sel.has(key(r.n))) { if (r.n.kind === "file") add(r.n); else walk(r.n); }
+    if (!out.length) return toast("No file in the selection.", true);
+    if (out.length > 30 && !(await Twin.confirmBox("Compare all", `<p>${out.length} files will open, each in its own tab.</p>`, "Open them all"))) return;
+    for (const n of out) Twin.openFiles(join(F.res.left, (n.l || n.r).rel), join(F.res.right, (n.r || n.l).rel), n.name);
+    status(`${out.length} file(s) opened`);
   }
   function setFilter(f) { S.filter = f; store.set("filter", f); if (F.el) mount(null, F.el); }
   function expandAll(on) {
@@ -440,6 +456,7 @@ const Folders = (() => {
     const n = i >= 0 ? F.rows[i].n : null;
     const items = [
       { label: n && n.kind === "file" ? "Compare the two files" : "Open / close the folder", key: "Enter", run: () => openRow(i), disabled: !n },
+      ...(F.sel.size > 1 || (n && n.kind === "dir") ? [{ label: `Compare all (${F.sel.size} selected)`, run: compareSelected }] : []),
       "-",
       { label: "Copy to the right", key: "Ctrl+Shift+→", run: () => copySel("lr"), disabled: !F.sel.size },
       { label: "Copy to the left", key: "Ctrl+Shift+←", run: () => copySel("rl"), disabled: !F.sel.size },
@@ -653,14 +670,14 @@ const Folders = (() => {
 
   Twin.VIEWS.folders = { mount, unmount, key: keyDown };
   const api_ = { compare, refresh, fileMatch, fresh, use(st) { F = st; }, state: () => F,
-    setFilter, setStructure, expandAll, selectWhere, copySel, deleteSel, reportDialog, savePatch, syncDialog,
+    setFilter, setStructure, expandAll, selectWhere, selectDiffs, copySel, deleteSel, reportDialog, savePatch, syncDialog,
     toggleAlways() { S.alwaysFolders = !S.alwaysFolders; store.set("alwaysFolders", S.alwaysFolders); if (F.res) { rebuild(); if (F.el) mount(null, F.el); } },
     toggleMinor() { S.rules.minor_is_same = !S.rules.minor_is_same; store.set("rules", S.rules); if (F.res) refresh(true); },
     grep,
     findText() { const b = F.el && $("#fl-text", F.el); if (b && !F.grep) b.click(); const f = F.el && $("#fl-find", F.el); if (f) { f.focus(); f.select(); } },
     find() { const f = F.el && $("#fl-find", F.el); if (f) { f.focus(); f.select(); } },
     focusFilter() { const f = F.el && $("#fl-filter", F.el); if (f) { f.focus(); f.select(); } },
-    setNameFilter, filterMenu,
+    setNameFilter, filterMenu, compareSelected,
     openSelected() { const i = F.cur >= 0 ? F.cur : F.rows.findIndex((r) => F.sel.has(key(r.n)) && r.n.kind === "file");
       if (i < 0 || F.rows[i].n.kind !== "file") return toast("Select a file first.", true); openRow(i); },
     hasResult: () => !!F.res,
