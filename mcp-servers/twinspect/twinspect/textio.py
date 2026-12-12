@@ -63,6 +63,16 @@ def read_text(path: str) -> dict:
         return {"lines": [], "eol": "\n", "encoding": "", "final_newline": True, "binary": True, "size": size,
                 "too_big": True}
     data = archive.read(path)
+    from . import docs
+    if docs.is_document(path):                    # DOC-01: an Office document as its text, read only
+        try:
+            lines = docs.text_lines(data, path)
+            return {"lines": lines, "eol": "\n", "encoding": "", "final_newline": True, "binary": False,
+                    "size": size, "too_big": False, "document": docs.kind(path)}
+        except docs.DocError as e:
+            out = from_bytes(data, size)
+            out["document_error"] = str(e)
+            return out
     return from_bytes(data, size)
 
 

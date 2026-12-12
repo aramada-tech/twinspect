@@ -5,6 +5,10 @@
   twinspect compare LEFT RIGHT      compare without a window; exit 0 = identical, 1 = differences, 2 = error
         [--filter diffs] [--method content|quick] [--flat] [--exclude PAT ...] [--report out.html] [--json]
   twinspect diff FILE_A FILE_B      unified diff of two text files; same exit codes
+  twinspect difftool A B            open the window on A and B and wait until it is closed (git difftool)
+  twinspect merge BASE LOCAL REMOTE -o OUT   three-way merge in the window (git mergetool); --auto: no window
+  twinspect setup git|explorer      make Twinspect git's tool / put it in Explorer's Send to menu (--remove)
+  twinspect pick PATH [PATH2]       the Send to step: two items compared, or the first remembered, the second compared
 """
 from __future__ import annotations
 
@@ -145,6 +149,109 @@ def main(argv=None) -> int:
     if argv[:1] == ["mcp"]:                              # an MCP server on stdin / stdout (MCP-01)
         from . import mcp
         return mcp.serve()
+    if argv[:1] == ["difftool"]:                         # git difftool: the window, and wait until it is closed
+        ap = argparse.ArgumentParser(prog="twinspect difftool")
+        ap.add_argument("a")
+        ap.add_argument("b")
+        ap.add_argument("--port", type=int, default=8840)
+        a = ap.parse_args(argv[1:])
+        for x in (a.a, a.b):
+            if not os.path.exists(x):
+                print(f"Error: not found: {x}", file=sys.stderr)
+                return 2
+        from .server import run
+        return run(a.a, a.b, a.port, True)
+    if argv[:1] == ["merge"]:                            # three-way merge (MRG-01..03): git mergetool, or by hand
+        ap = argparse.ArgumentParser(prog="twinspect merge")
+        ap.add_argument("base", help="the common ancestor (may be missing or empty: both sides added the file)")
+        ap.add_argument("local", help="left: your version")
+        ap.add_argument("remote", help="right: the other version")
+        ap.add_argument("-o", "--output", default="", help="where the result goes (default: LOCAL in the window, the screen with --auto)")
+        ap.add_argument("--auto", action="store_true", help="no window: take every one-sided change, write conflicts with markers")
+        ap.add_argument("--port", type=int, default=8840)
+        a = ap.parse_args(argv[1:])
+        if os.path.isdir(a.local) and os.path.isdir(a.remote):      # three folders (MRG-04)
+            from . import folders3
+            if a.auto:
+                try:
+                    res = folders3.compare(a.base, a.local, a.remote)
+                except ValueError as e:
+                    print(f"Error: {e}", file=sys.stderr)
+                    return 2
+                did = {"added": "+", "changed": "~", "deleted": "-", "": " "}
+                for x in res["rows"]:
+                    if x["status"] != "same":
+                        extra = " (merges cleanly)" if x.get("clean") else ""
+                        print(f"{x['status']:<9} L{did[x['left_did']]} R{did[x['right_did']]}  {x['rel']}{extra}")
+                c = res["counts"]
+                print(f"{c['left']} left only, {c['right']} right only, {c['both']} the same on both, "
+                      f"{c['conflict']} conflict(s) ({c['clean']} merge cleanly)", file=sys.stderr)
+                return 1 if c["conflict"] - c["clean"] else 0
+            from .server import run
+            return run(a.local, a.remote, a.port, True,
+                       merge={"dirs": True, "base": a.base, "left": a.local, "right": a.remote, "out": a.local})
+        for x in (a.local, a.remote):
+            if not os.path.isfile(x):
+                print(f"Error: not found: {x}", file=sys.stderr)
+                return 2
+        from . import merge3
+        if a.auto:
+            from . import textio
+            got = merge3.load(a.base, a.local, a.remote)
+            lines, open_ = merge3.result(got["chunks"])
+            if a.output:
+                with open(a.output, "wb") as f:
+                    f.write(textio.encode_lines(lines, got["eol"], got["encoding"], got["final_newline"]))
+            else:
+                sys.stdout.write("".join(x + "\n" for x in lines))
+            s = merge3.summary(got["chunks"])
+            print(f"merged: {s['left']} change(s) from local, {s['right']} from remote, {s['both']} on both, "
+                  f"{open_} conflict(s) left", file=sys.stderr)
+            return 1 if open_ else 0
+        from .server import run
+        return run(a.local, a.remote, a.port, True,
+                   merge={"base": a.base, "left": a.local, "right": a.remote, "out": a.output or a.local})
+    if argv[:1] == ["setup"]:
+        from . import integrate as I
+        ap = argparse.ArgumentParser(prog="twinspect setup")
+        ap.add_argument("what", choices=["git", "explorer"])
+        ap.add_argument("--remove", action="store_true")
+        ap.add_argument("--registry", action="store_true", help="explorer: own right-click entries in the registry instead of Send to")
+        ap.add_argument("--default", action="store_true", help="git: also git's default diff.tool and merge.tool")
+        g = ap.add_mutually_exclusive_group()
+        g.add_argument("--global", dest="scope", action="store_const", const="--global", default="--global")
+        g.add_argument("--local", dest="scope", action="store_const", const="--local")
+        a = ap.parse_args(argv[1:])
+        try:
+            if a.what == "git":
+                print(I.setup_git(a.scope, a.default, a.remove))
+            elif a.registry:
+                print(I.setup_explorer(a.remove))
+            else:
+                print(I.setup_sendto(a.remove))
+                if a.remove and os.name == "nt":
+                    print(I.setup_explorer(True))           # and the registry entries, if an older setup made them
+        except OSError as e:
+            print(f"Error: {e}", file=sys.stderr)
+            return 2
+        return 0
+    if argv[:1] == ["pick"]:
+        from . import integrate as I
+        ap = argparse.ArgumentParser(prog="twinspect pick")
+        ap.add_argument("path")
+        ap.add_argument("path2", nargs="?", default="", help="a second item: compared with the first at once")
+        ap.add_argument("--left", action="store_true", help="remember this one as the left side")
+        a = ap.parse_args(argv[1:])
+        try:
+            got = ("compare",) + I.pair(a.path, a.path2) if a.path2 else I.pick(a.path, a.left)
+        except OSError as e:
+            print(f"Error: {e}", file=sys.stderr)
+            return 2
+        if got[0] == "wait":
+            print(f"Left side: {got[1]} - now choose the right side.")
+            return 0
+        from .server import run
+        return run(got[1], got[2], 8840, True)
     if argv[:1] in (["compare"], ["diff"]):
         ap = argparse.ArgumentParser(prog="twinspect " + argv[0])
         if argv[0] == "compare":

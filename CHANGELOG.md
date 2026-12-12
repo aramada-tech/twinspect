@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.0.019 - 2026-12-12
+
+- Three-way merge: base, left and right in three columns; one-sided changes taken, conflicts decided by a click
+  (left, right, both, base or your own text); Session > Three-way merge and `twinspect merge` (git mergetool).
+- Three folders against their ancestor: what each side did, conflicts, the right's changes brought into the left.
+- git: `twinspect setup git` makes Twinspect git's difftool and mergetool.
+- Windows Explorer: `twinspect setup explorer` puts Twinspect in the Send to menu (no registry change).
+- Pictures compared: side by side, slider, blink, difference in red, pixel count, tolerance.
+- Word, PowerPoint and OpenDocument compared as their text; PDF as text or page pictures.
+- Moved lines marked on both sides.
+
 ## 0.1.0.016 - 2026-12-11
 
 - Twinspect is a Gemini CLI extension as it is: `gemini-extension.json` and `GEMINI.md` at the top. The code moved to

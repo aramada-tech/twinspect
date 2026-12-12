@@ -80,6 +80,43 @@ installing besides Python 3.9+, and nothing leaves the machine.
 - **Binary files byte by byte:** offset, hex and text of both files, differing bytes marked, Next / Prev from one
   run of differing bytes to the next - quick on files of any size.
 - **Save as patch** (More ▾): the pair as a unified diff.
+- **Moved lines:** a block deleted in one place and inserted unchanged in another is striped and marked ⇄, each line
+  saying where it went.
+
+### Pictures, documents and PDF
+
+- **Pictures** (PNG, JPEG, GIF, BMP, WebP, ICO): side by side, a slider that wipes one over the other, blink, and the
+  difference - changed pixels in red. How many pixels differ and where; a colour tolerance; Picture / Bytes switch.
+- **Word, PowerPoint, OpenDocument** (.docx .pptx .odt ...): compared as their text - headings, lists, tables, slides
+  and notes - read only. In the folder compare, documents that differ only in layout or properties are minor.
+- **PDF:** the text page by page, or **Pages**: both PDFs drawn side by side with the pages that look different
+  marked. PDFs are read in the window by pdf.js, stored with Twinspect - nothing is downloaded.
+
+### Three-way merge
+
+- **Two versions made from one common ancestor** (base): the changes made on one side only are taken, the same
+  change on both sides once, and where both changed the same lines you choose: ← Left, Right →, both in either order,
+  the base, or your own text. Three columns - Left | Result | Right - with the open conflicts in red, Next / Prev
+  between them (F8), undo, Show base. Save writes the result; a conflict still open is written with git's markers.
+- The merge gives the same result as git's own (`git merge-file`) and finds a conflict where git does.
+- **Three folders:** base, left and right compared file by file - what each side added, changed or deleted, the
+  conflicts and whether they merge cleanly. Double-click a conflict to merge it; "Bring the right's changes into the
+  left" copies the right's one-sided changes and writes the clean merges (History > Undo puts it back).
+- Session > Three-way merge, or `twinspect merge` (also as git's mergetool, below).
+
+### git and Windows Explorer
+
+```
+python -m twinspect setup git [--global|--local] [--default]   # git difftool -t twinspect, git mergetool -t twinspect
+python -m twinspect setup explorer                             # Windows: Explorer's Send to menu
+```
+
+- **git:** `git difftool -t twinspect` opens each file pair in the window, `git mergetool -t twinspect` the
+  three-way merge; git waits until the window is closed, and a merge counts as resolved only when its result was
+  saved with no conflict open. `--default` makes Twinspect git's default diff and merge tool; `--remove` takes it out.
+- **Explorer:** select two files or two folders, right-click, **Send to > Twinspect** - they are compared. Or send one,
+  then the other within 10 minutes. This puts one small file, `Twinspect.cmd`, in your Send to folder and writes
+  nothing to the registry; `--remove` deletes it. (`--registry` adds two right-click entries of their own instead.)
 
 ### Tables: CSV and Excel
 
@@ -193,6 +230,9 @@ python -m twinspect compare LEFT RIGHT [--filter diffs] [--method content|quick]
                                         [--report out.html] [--json]
 python -m twinspect diff FILE_A FILE_B [-U 3] [--ignore-all-space] ...
 python -m twinspect diff A.arxml B.arxml --table [--only-diffs] [--width 160] [--csv out.csv]
+python -m twinspect merge BASE LOCAL REMOTE [-o OUT]       three-way merge in the window (folders too)
+python -m twinspect merge BASE LOCAL REMOTE --auto [-o OUT] no window: one-sided changes taken, conflicts marked
+python -m twinspect difftool A B                            the window on A and B, waiting until it is closed
 python -m twinspect mcp                                    an MCP server on stdin / stdout
 ```
 
@@ -240,3 +280,5 @@ The screenshots are of the made-up demo.
 ## Licence
 
 Proprietary - see `LICENSE.txt`.
+
+Third-party: pdf.js (Apache License 2.0), in `studio/web/vendor/pdfjs/` with its licence.

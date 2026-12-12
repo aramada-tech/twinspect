@@ -1,5 +1,23 @@
 # Developer changelog (why)
 
+## 0.1.0.019 - 2026-12-12
+
+- The maintainer asked for the missing features in order from easiest to hardest, "I want the 3way merge" most;
+  FTP left out for now. New: integrate.py (INT-01/02), docs.py (DOC-01), picture route + imageview.js (IMG-01/02),
+  textdiff._moves (DIF-16), pdfview.js + vendored pdf.js 6.5.438 minified build (PDF-01), merge3.py + mergeview.js
+  (MRG-01..03), folders3.py + folders3.js (MRG-04).
+- MRG-01: diff3 by anchors (lines all three keep, via textdiff._line_ops); shared head / tail of a conflict taken
+  out. Checked against `git merge-file` on 600 random edits: 353 clean merges identical, conflicts in exactly the
+  same cases (test runs 150 of them when git is there).
+- MRG-03: git mergetool end to end in a scratch repo: mergetool exited 0 after the result was saved with nothing
+  open, git staged the file. Exit 1 when the window closes unsaved or with conflicts open (trustExitCode).
+- INT-02: the maintainer worried a registry write by a script could raise an alert on a company machine (script
+  hosts writing under HKCU\Software\Classes look like known attack steps). Default is now a Send to entry: one
+  .cmd file in the user's SendTo folder; the registry entries only with --registry; --remove deletes both.
+- PDF is chosen by the .pdf name, not by "binary": a PDF can be plain ASCII. The folder compare still compares PDFs
+  by bytes (the text needs the browser).
+- A merge window started by `twinspect merge` opens no empty folder session beside it.
+
 ## 0.1.0.018 - 2026-12-12
 
 - At the maintainer's request: every requirement row still proposed marked confirmed by the maintainer 2026-12-12 (75 rows); wording unchanged.

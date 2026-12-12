@@ -6,6 +6,8 @@ const FileDiff = (() => {
   const LH = 20;
   const XML_RE = /\.(xml|arxml|xsd|xsl|xslt|xaml|xlf|resx|csproj|vcxproj|props|targets|config|manifest|plist|pom|wsdl|svg|kml|gpx|dita|fxml|xhtml|rss|atom)$/i;
   const TABLE_RE = /\.(csv|tsv|tab|xlsx|xlsm)$/i;
+  const PDF_RE = /\.pdf$/i;
+  const IMG_RE = /\.(png|jpe?g|gif|bmp|webp|ico)$/i;
   let charW = 0;
   function measure() {
     if (charW) return charW;
@@ -18,11 +20,18 @@ const FileDiff = (() => {
   async function load(t) {
     const r = await api("filediff", { left: t.left, right: t.right, rules: S.rules }, { label: "Reading the files…" });
     t.L = r.left; t.R = r.right; t.binary = r.binary || null;
+    t.isPdf = false;
+    if (PDF_RE.test(t.left || t.right || "") && PDF_RE.test(t.right || t.left || "") && (t.L.exists || t.R.exists)) {   // PDF-01
+      const d = await PdfView.asText(t, S.rules);
+      if (d) { r.diff = d; t.isPdf = true; if (t.pdfMode === undefined) t.pdfMode = "text"; }
+    }
     t.lang = Syntax.lang(t.left || t.right) || Syntax.lang(t.right);
     t.isXml = !t.binary && XML_RE.test(t.left || "") && XML_RE.test(t.right || "") && t.L.exists && t.R.exists;
     t.isTable = TABLE_RE.test(t.left || t.right || "") && TABLE_RE.test(t.right || t.left || "");
     if (t.tableMode === undefined || (!t.isTable)) t.tableMode = t.isTable;
     if (t.isTable && t.binary && !t.binary.too_big) t.tableMode = true;          // Excel: only as a table
+    t.isImage = !!t.binary && IMG_RE.test(t.left || t.right || "") && IMG_RE.test(t.right || t.left || "");   // IMG-01
+    if (t.imageMode === undefined) t.imageMode = true;
     if (t.structure === undefined) t.structure = t.isXml && S.rules.xml_smart !== false && !t.goto;
     t.xml = null;
     t.undo = []; t.dirtyL = false; t.dirtyR = false; t.curHunk = -1; t.ack = null; t.stale = null;
@@ -64,8 +73,9 @@ const FileDiff = (() => {
       try { await load(t); } catch (e) { el.innerHTML = `<div class="empty-note">${esc(e.message)}</div>`; return fail(e); }
       if (!Twin.isShown(t)) return;
     }
-    const tbl = t.isTable && t.tableMode, hex = !tbl && !!t.binary, plain = !tbl && !hex && !(t.structure && t.isXml);
-    const meta = (s, dirty) => s.exists ? `${s.binary ? "binary" : esc(s.encoding)} · ${s.binary ? "" : esc(s.eol_name) + " · "}${s.binary ? fmtSize(s.size) : s.lines.length + " lines"}${s.readonly ? ' · <span class="ro" title="A file inside a zip: read only">in a zip, read only</span>' : ""}${dirty ? ' · <span class="dirty">changed</span>' : ""}`
+    const pages = t.isPdf && t.pdfMode === "pages";
+    const tbl = t.isTable && t.tableMode, pic = !tbl && t.isImage && t.imageMode, hex = !tbl && !pic && !!t.binary, plain = !tbl && !hex && !pic && !pages && !(t.structure && t.isXml);
+    const meta = (s, dirty) => s.exists ? `${s.binary ? "binary" : s.document ? "document" : esc(s.encoding)} · ${s.binary ? "" : esc(s.eol_name) + " · "}${s.binary ? fmtSize(s.size) : s.lines.length + " lines"}${s.document ? ` · <span class="ro" title="A document shown as its text: one paragraph or line of text per line. Read only - saving would lose its layout.">${esc(s.document)} text, read only</span>` : s.readonly ? ' · <span class="ro" title="A file inside a zip: read only">in a zip, read only</span>' : ""}${dirty ? ' · <span class="dirty">changed</span>' : ""}`
       : '<span style="color:var(--diff)">not there - Save creates it</span>';
     el.innerHTML = `<div class="toolbar">
       <button id="fd-prev" title="Previous difference (Alt+↑ / Shift+F8)">▲ Prev</button>
@@ -83,6 +93,8 @@ const FileDiff = (() => {
       <button id="fd-rules" title="Ignore spaces, case, line endings…">Rules…</button>
       ${plain || tbl ? `<button id="fd-find" title="Find in both files (Ctrl+F) · go to a line (Ctrl+G)">⌕ Find</button>` : ""}
       ${t.isTable ? `<div class="sep"></div><div class="seg"><button id="fd-tt" class="${tbl ? "on" : ""}" title="Compare as a table: rows by key or order, cells by column">Table</button><button id="fd-tx" class="${tbl ? "" : "on"}" ${t.binary ? "disabled" : ""} title="${t.binary ? "An Excel file has no text view" : "Compare the lines of text"}">Text</button></div>` : ""}
+      ${t.isPdf ? `<div class="sep"></div><div class="seg"><button id="fd-pt" class="${pages ? "" : "on"}" title="Compare the text of the PDFs, page by page">Text</button><button id="fd-pp" class="${pages ? "on" : ""}" title="Draw the pages side by side and mark the pages that look different">Pages</button></div>` : ""}
+      ${t.isImage ? `<div class="sep"></div><div class="seg"><button id="fd-ip" class="${pic ? "on" : ""}" title="Compare the pictures: side by side, slider, blink, difference">Picture</button><button id="fd-ib" class="${pic ? "" : "on"}" title="Compare the bytes">Bytes</button></div>` : ""}
       ${t.isXml ? `<div class="sep"></div><div class="seg"><button id="fd-xs" class="${t.structure ? "on" : ""}" title="Compare the XML by structure: elements matched by SHORT-NAME, name or id; order and layout ignored">Structure</button><button id="fd-xt" class="${t.structure ? "" : "on"}" title="Compare the lines of text">Text</button></div>` : ""}
       <div class="grow"></div>
       <button id="fd-undo" title="Undo the last edit in this tab (Ctrl+Z)" ${t.undo.length ? "" : "disabled"}>Undo edit</button>
@@ -96,6 +108,8 @@ const FileDiff = (() => {
         <div class="fd-head r"><span class="pth" title="${esc(t.R.path)}">&lrm;${esc(t.R.path || "(none)")}</span><span class="meta">${meta(t.R, t.dirtyR)}</span></div></div>
       ${t.structure && t.isXml ? `<div class="xs" id="xs"><div class="empty-note"><span class="spin"></span>Comparing the XML structure…</div></div>` :
       tbl ? `<div class="tv" id="tv"><div class="empty-note"><span class="spin"></span>Comparing the tables…</div></div>` :
+      pages ? `<div class="iv" id="pv"><div class="empty-note"><span class="spin"></span>Drawing the pages…</div></div>` :
+      pic ? `<div class="iv" id="iv"><div class="empty-note"><span class="spin"></span>Drawing the pictures…</div></div>` :
       hex ? `<div class="hx" id="hx"><div class="empty-note"><span class="spin"></span>Reading the bytes…</div></div>` :
       `<div class="fd-body${t.wrap ? " wrap" : ""}"><div class="pane" id="pa-l" tabindex="0"><div class="spacer"></div></div><div class="gut"><canvas class="map" title="Click a mark to go to that difference; click elsewhere or drag to scroll"></canvas><div class="gin"></div></div>
         <div class="pane" id="pa-r" tabindex="0"><div class="spacer"></div></div></div>`}
@@ -137,6 +151,22 @@ const FileDiff = (() => {
       $("#fd-tx", el).onclick = () => { if (t.tableMode && !t.binary) { t.tableMode = false; mount(t, el); } };
     }
     if (t.findOn && plain) findWire(t, el);
+    if (t.isPdf) {
+      $("#fd-pt", el).onclick = () => { if (t.pdfMode !== "text") { t.pdfMode = "text"; mount(t, el); } };
+      $("#fd-pp", el).onclick = () => { if (t.pdfMode !== "pages") { t.pdfMode = "pages"; mount(t, el); } };
+    }
+    if (pages) {
+      ["#fd-cr", "#fd-cl", "#fd-prev", "#fd-next", "#fd-only", "#fd-rules"].forEach((q) => { const b = $(q, el); if (b) b.disabled = true; });
+      return PdfView.pages(t, el);
+    }
+    if (t.isImage) {
+      $("#fd-ip", el).onclick = () => { if (!t.imageMode) { t.imageMode = true; mount(t, el); } };
+      $("#fd-ib", el).onclick = () => { if (t.imageMode) { t.imageMode = false; mount(t, el); } };
+    }
+    if (pic) {
+      ["#fd-cr", "#fd-cl", "#fd-prev", "#fd-next", "#fd-only"].forEach((q) => { const b = $(q, el); if (b) { b.disabled = true; b.title = "Not for pictures"; } });
+      return ImageView.mount(t, el);
+    }
     if (tbl || hex) {
       ["#fd-cr", "#fd-cl"].forEach((q) => { const b = $(q, el); if (b) { b.disabled = true; b.title = "Copying is for text lines"; } });
     }
@@ -346,8 +376,10 @@ const FileDiff = (() => {
     if (idx == null) return `<div class="ln k-fill${cur}" data-k="${k}" style="${pos(t, k)}"><span class="no"></span><span class="tx"></span></div>`;
     const ch = row.kind === "change";
     const html = Syntax.render(lines[idx], t.lang, st[idx], ch ? row[s + "s"] : null, t.showWs, ch ? row[s + "c"] : null);
-    const tip = row.kind === "minor" ? "Differs only in ignored text" : row.ind ? `Indentation changed: ${row.ind[0]} → ${row.ind[1]}` : "";
-    return `<div class="ln k-${row.kind}${row.ind ? " ind" : ""}${cur}" data-k="${k}" style="${pos(t, k)}" ${tip ? `title="${esc(tip)}"` : ""}><span class="no">${idx + 1}</span><span class="tx">${html || " "}</span></div>`;
+    const mv = row.moved;                                // DIF-16: a block moved unchanged
+    const tip = mv ? (mv.to != null ? `Moved: this line is at line ${mv.to + 1} on the right (block ${mv.id})` : `Moved here from line ${mv.from + 1} on the left (block ${mv.id})`)
+      : row.kind === "minor" ? "Differs only in ignored text" : row.ind ? `Indentation changed: ${row.ind[0]} → ${row.ind[1]}` : "";
+    return `<div class="ln k-${row.kind}${row.ind ? " ind" : ""}${mv ? " moved" : ""}${cur}" data-k="${k}" style="${pos(t, k)}" ${tip ? `title="${esc(tip)}"` : ""}><span class="no">${idx + 1}</span><span class="tx">${html || " "}</span></div>`;
   }
   function ruler(t) {                                    // colours or size changed: draw the map again
     const cv = t.el && $(".map", t.el); if (cv) cv._img = null;
@@ -433,7 +465,7 @@ const FileDiff = (() => {
   function info(t) {
     const s = t.stats || {};
     if (t.binary || (t.isTable && t.tableMode)) return;
-    status(t.hunks.length ? `<b>${t.hunks.length}</b> difference(s) · ${s.changed} changed, ${s.deleted} only left, ${s.inserted} only right${s.indent ? ` · <span class="ind-note">${s.indent} indent change(s)</span>` : ""}${s.minor ? ` · ${s.minor} minor` : ""}`
+    status(t.hunks.length ? `<b>${t.hunks.length}</b> difference(s) · ${s.changed} changed, ${s.deleted} only left, ${s.inserted} only right${s.indent ? ` · <span class="ind-note">${s.indent} indent change(s)</span>` : ""}${s.minor ? ` · ${s.minor} minor` : ""}${s.moved ? ` · <span title="Blocks deleted in one place and inserted unchanged in another: striped, ⇄ by the line number">${s.moved} moved block(s)</span>` : ""}`
       : `<b>No differences</b>${s.minor ? ` · ${s.minor} line(s) differ only in ignored text` : ""}`,
     `${t.L.lines.length} / ${t.R.lines.length} lines${t.lang ? " · " + t.lang.toUpperCase() : ""}${indentInfo(t)}`);
     const p = $("#fd-pos", t.el);
@@ -465,6 +497,7 @@ const FileDiff = (() => {
   // ---------------------------------------------------------------------------------------- moving
   function go(t, d) {
     if (t.isTable && t.tableMode) return TableView.go(t, d);
+    if (t.binary && t.isImage && t.imageMode) return;
     if (t.binary) return HexView.go(t, d);
     if (t.structure && t.isXml && (t.xlay || "table") === "table") return xtMove(t, d, true);
     if (t.structure && t.isXml) return xmove(t, d);
@@ -903,7 +936,7 @@ const FileDiff = (() => {
       replaced by the source's; where the target has none, the source's lines are inserted at that place. */
   function readOnly(t, s) {
     const side = s === "l" ? t.L : t.R;
-    if (side && side.readonly) { toast(`The ${s === "l" ? "left" : "right"} file is inside a zip: read only.`, true); return true; }
+    if (side && side.readonly) { toast(`The ${s === "l" ? "left" : "right"} file is ${side.document ? `a ${side.document === "PDF" ? "PDF" : "document"} shown as its text` : "inside a zip"}: read only.`, true); return true; }
     return false;
   }
   function copyRows(t, first, last, dir) {
@@ -1111,6 +1144,7 @@ const FileDiff = (() => {
     if (e.key === "F3" && txt) { e.preventDefault(); return findGo(t, e.shiftKey ? -1 : 1); }
     if (ctrl && !e.shiftKey && e.key.toLowerCase() === "g") {
       e.preventDefault();
+      if (t.binary && t.isImage && t.imageMode) return;
       if (t.binary && !tblOn) return HexView.gotoDialog(t);
       if (txt) return gotoDialog(t);
       return;
@@ -1122,6 +1156,7 @@ const FileDiff = (() => {
     if ((e.altKey && e.key === "ArrowDown") || (e.key === "F8" && !e.shiftKey)) { e.preventDefault(); return go(t, 1); }
     if ((e.altKey && e.key === "ArrowUp") || (e.key === "F8" && e.shiftKey)) { e.preventDefault(); return go(t, -1); }
     if (tblOn) return TableView.key(t, e);
+    if (t.binary && t.isImage && t.imageMode) return;
     if (t.binary) return HexView.key(t, e);
     const copyKey = e.altKey || (ctrl && e.shiftKey);                // Alt+→ or Ctrl+Shift+→ as in the folder view
     if (copyKey && e.key === "ArrowRight") { e.preventDefault(); return copyAny(t, "lr"); }

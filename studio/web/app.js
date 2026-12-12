@@ -209,7 +209,8 @@ const Twin = (() => {
     $("#tabs").hidden = !s || (s.kind === "file" && !s.book);
   }
   function newSessionMenu(x, y) {
-    menu(x, y, [{ label: "New folder compare", run: () => newSession("folder") }, { label: "New file compare", run: () => newSession("file") }]);
+    menu(x, y, [{ label: "New folder compare", run: () => newSession("folder") }, { label: "New file compare", run: () => newSession("file") },
+      { label: "Three-way merge…", run: () => MergeView.dialog() }]);
   }
   function drawTabs() {
     if (S.sid) drawSessions();
@@ -488,7 +489,8 @@ const Twin = (() => {
     switch (m) {
       case "session": return [
         { label: "New folder compare", run: () => newSession("folder") },
-        { label: "New file compare", run: () => newSession("file") }, "-",
+        { label: "New file compare", run: () => newSession("file") },
+        { label: "Three-way merge…", run: () => MergeView.dialog() }, "-",
         { label: "Save this session…", key: "Ctrl+S", disabled: !(P.left && P.right), run: saveSession },
         { label: "Saved and recent sessions…", run: manageSessions }, "-",
         { label: "Close the tab", key: "Ctrl+W", disabled: !t || t.kind === "folders" || t.kind === "pick", run: () => closeTab(t.id) },
@@ -647,9 +649,10 @@ const Twin = (() => {
     ping(); setInterval(ping, 15000);
     initMenubar();
     $("#b-newsess").addEventListener("click", (e) => { const r = e.currentTarget.getBoundingClientRect(); newSessionMenu(r.left, r.bottom + 4); });
-    newSession();
+    if (!(S.info.start || {}).merge) newSession();          // a merge opens its own session
     loadSessions().catch(() => {});
     const st = S.info.start || {};
+    if (st.merge) return st.merge.dirs ? Folders3.open(st.merge) : MergeView.open(st.merge);          // twinspect merge / git mergetool (MRG-03)
     if (st.left || st.right) { P.set(st.left, st.right); if (st.left && st.right) compare(); }
   }
   function globalKey(e) {

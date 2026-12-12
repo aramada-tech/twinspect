@@ -7,12 +7,12 @@ that no test proves.
 
 Rows marked *browser* are proved by the browser run on the made-up demo (`demo/make_demo.py`), not by the gate.
 
-**Total: 81 requirements.**
+**Total: 92 requirements.**
 
 | Area | Count |
 |---|---|
 | Folder compare (CMP) | 15 |
-| File compare (DIF) | 15 |
+| File compare (DIF) | 16 |
 | XML compare (XML) | 9 |
 | Search (SRCH) | 1 |
 | File operations (OPS) | 8 |
@@ -22,7 +22,11 @@ Rows marked *browser* are proved by the browser run on the made-up demo (`demo/m
 | Tables (TBL) | 2 |
 | Report (RPT) | 1 |
 | MCP server (MCP) | 5 |
-| **Total** | **81** |
+| Pictures (IMG) | 2 |
+| Documents (DOC, PDF) | 2 |
+| Three-way merge (MRG) | 4 |
+| Integration (INT) | 2 |
+| **Total** | **92** |
 
 ## Folder compare
 
@@ -62,6 +66,7 @@ Rows marked *browser* are proved by the browser run on the made-up demo (`demo/m
 | DIF-13 | v1 | *browser* In the file view, Ctrl+F (or ⌕ Find) SHALL open a find bar over both files: the lines that hold the text counted ("3 of 12 line(s)"), every match on screen marked, Enter / F3 next, Shift+Enter / Shift+F3 previous, match case and whole word options, "not found" shown, Esc closes. Ctrl+G SHALL go to a line of the left or right file and select it. A line hidden by Only changes SHALL be shown when found or gone to. | Confirmed by the maintainer 2026-12-12. |
 | DIF-14 | v1 | Save as patch SHALL write a unified diff (as git and patch read it) of the file pair (file view: More ▾, Tools menu) or of every file that differs in the folder compare (deleted files against /dev/null, new files from /dev/null, binary files named only), with the files as they are on disk; the folder patch SHALL apply with `git apply`. | Confirmed by the maintainer 2026-12-12. |
 | DIF-15 | v1 | Binary files SHALL show side by side as bytes: offset, 16 bytes in hex and as text per side, differing bytes and rows marked, bytes past the shorter file's end counted as different. Bytes SHALL be read as the view needs them; Next / Prev SHALL go to the next / previous run of differing bytes (found by the server, so any size stays quick), the status bar SHALL give how many bytes differ and where the first is, Ctrl+G SHALL go to an offset (hex or decimal). | Confirmed by the maintainer 2026-12-12. |
+| DIF-16 | v1 | A block of lines deleted in one place and inserted unchanged in another (by the text rules) SHALL be shown as moved: its lines stay only left / only right in place, marked with stripes and ⇄ by the line number, each line's tooltip naming the line it moved to or from; a block is at least 2 lines or one line of 20 letters or more, and blank lines never start one. The status bar SHALL count the moved blocks. | Proposed; awaiting confirmation. |
 | DIF-07 | v1 | *browser* A click SHALL select a line, Shift+click or Shift+↑/↓ a range, Esc clears; double-click edits. Copy to right / Copy to left (toolbar, Alt+→ / Alt+←, right-click "Copy this line / the N selected lines") SHALL copy exactly the selected lines - replacing the other side's lines in those rows, inserting where it has none; with nothing selected, the current difference. The gutter arrows copy a whole difference. Every copy is undoable and saved only by Save. | Confirmed by the maintainer 2026-12-12. |
 
 ## XML compare
@@ -153,6 +158,36 @@ Rows marked *browser* are proved by the browser run on the made-up demo (`demo/m
 |---|---|---|---|
 | TBL-01 | v2 | CSV, TSV and Excel files (.csv .tsv .tab .xlsx .xlsm; Excel read without any add-on) SHALL open as two tables side by side (Table / Text switch; Excel only as a table): columns paired by header name, rows paired by a chosen key column (the same key = the same row, wherever it is) or by order (equal rows matched, changed rows paired by likeness), changed cells marked, rows on one side only coloured; options header row, ignore case, trim spaces, numbers by value (1.0 = 1); a sheet to pick on each side (the same name by default); filter rows, Only changes, Next / Prev, Save as CSV (status and both values of each column).  The two tables SHALL stand side by side as two panes of half the window each, however many columns (v2): the rows scroll together, sideways both panes move together (one scroll bar under each, Shift+wheel), the row numbers and the header stay in place.| Confirmed by the maintainer 2026-12-11. |
 | TBL-02 | v1 | Two Excel workbooks (.xlsx .xlsm) compared in a new compare SHALL open as one session, the workbook, with one tab per sheet like the files of a folder: every sheet name of either workbook (the left's order, then the right's new sheets), each tab marked identical, differs (with its number of changed rows), only left or only right; the first differing sheet opens; each tab is the table compare of that sheet on both sides (a sheet one side lacks shows as an empty table); Ctrl+PgUp / Ctrl+PgDn go to the previous / next sheet. | Confirmed by the maintainer 2026-12-11. |
+
+## Pictures
+
+| ID | Ver | Requirement | Status |
+|---|---|---|---|
+| IMG-01 | v1 | Two pictures (.png .jpg .jpeg .gif .bmp .webp .ico) SHALL open in the file view as pictures, with a Picture / Bytes switch (Bytes = the byte view, DIF-15). The server SHALL hand each side to the page as it is (up to 40 MB; a bigger one is named too big, a missing side not there) and refuse a file that is not a picture. | Proposed; awaiting confirmation. |
+| IMG-02 | v1 | *browser* The picture view SHALL offer side by side, a slider (the right picture over the left, wiped by dragging or ← →), blink (each in turn every 0.6 s, a click stops or goes on) and difference (changed pixels red over a faded copy of the left); Fit or 100%. It SHALL give both sizes (a size difference named, the shared part compared), the number and share of pixels that differ and the box around them, or "Same picture"; a tolerance 0-255 per colour channel lets small changes count as the same. | Proposed; awaiting confirmation. |
+
+## Documents
+
+| ID | Ver | Requirement | Status |
+|---|---|---|---|
+| DOC-01 | v1 | Word (.docx .docm .dotx), PowerPoint (.pptx .pptm) and OpenDocument (.odt .odp) files SHALL be compared as their text: a paragraph per line, headings as `#`, list items as `- `, table rows as cells joined by ` \| `, Word headers, footers and notes after a `--- name ---` line, slides after `--- Slide N ---` with their notes. In the folder compare two documents with the same text SHALL be minor ("same text ... layout or properties differ"), else different; the file view and `twinspect diff` SHALL show the text, marked "Word text, read only", and editing or saving it SHALL be refused. A file that cannot be read as a document SHALL be compared as bytes. | Proposed; awaiting confirmation. |
+| PDF-01 | v1 | Two PDFs SHALL open in the file view as their text, read in the window by pdf.js (stored with the page, Apache-2.0: nothing loaded from the internet): every page's lines after `--- Page N ---`, compared by the text rules, marked "PDF text, read only". A Pages switch SHALL draw both PDFs page by page side by side (the first 60 pages), compare each pair by pixels and mark the pages that look different, with their count. A PDF that cannot be read SHALL be compared as it is, with a message. The folder compare SHALL compare PDFs by their bytes. | Proposed; awaiting confirmation. |
+
+## Three-way merge
+
+| ID | Ver | Requirement | Status |
+|---|---|---|---|
+| MRG-01 | v1 | Three text files SHALL be merged from their common ancestor (base): the lines all three keep are anchors; between them a change made on one side only SHALL be taken, the same change on both sides taken once, and different changes to one place SHALL be a conflict, with lines both sides start or end alike taken out of it. Each conflict SHALL be decided as left, right, left then right, right then left, base or the person's own lines; one left open SHALL be written with git's markers (`<<<<<<<`, `\|\|\|\|\|\|\|` base, `=======`, `>>>>>>>`). Where git's own merge (`git merge-file`) merges cleanly the result SHALL be the same, and it SHALL find a conflict where git does. | Proposed; awaiting confirmation. |
+| MRG-02 | v1 | *browser* The merge window SHALL show three columns, Left (local) \| Result \| Right (remote), a row per stretch of the file with line numbers, long stretches the three share folded. Each change SHALL carry what it is (from left, from right, the same on both, conflict) and buttons ← Left, Right →, Both (either order, conflicts), Base and ✎ Edit (own text), every choice changeable and undoable (Ctrl+Z); open conflicts in red and counted, Next / Prev (F8, Alt+↓ / ↑) going from open conflict to open conflict, Alt+← / Alt+→ deciding the current one, "All open ← Left / Right →", Show base. Save (Ctrl+S) SHALL write the result keeping the left file's encoding and line ending, asking first when a conflict is open (then written with markers). Session > Three-way merge SHALL ask for base, left, right and the result file (empty = the left). | Proposed; awaiting confirmation. |
+| MRG-03 | v1 | `twinspect merge BASE LOCAL REMOTE [-o OUT]` SHALL open the merge window and wait until it is closed; its exit code SHALL be 0 when the result was saved with no conflict open, else 1, so that `git mergetool` (INT-01: `merge "$BASE" "$LOCAL" "$REMOTE" -o "$MERGED"`, trustExitCode) marks the file resolved only then. A missing or empty base SHALL be merged as both sides adding the file; binary files and documents SHALL be refused. `--auto` SHALL merge without a window (one-sided changes taken, conflicts with markers) to OUT or the screen, exit 0 without conflicts, 1 with, 2 on a missing file. | Proposed; awaiting confirmation. |
+| MRG-04 | v1 | Three folders SHALL be compared against their common ancestor file by file (excludes applied): for each file what the left and the right did since the base (added, changed, deleted) and a status - unchanged, left only, right only, the same on both, conflict; a text conflict SHALL say whether it merges cleanly (MRG-01). The window (Session > Three-way merge with folders, `twinspect merge` with three folders) SHALL list them with filters (all changes, conflicts, left only, right only, same on both, everything); double-click SHALL open a conflict in the three-way merge (result into the left file) and any other change in the file compare. "Bring the right's changes into the left" SHALL copy or delete what only the right changed and write the clean merges, leave the conflicts that need a person, and be undone by History. `--auto` SHALL list the changes, exit 1 while a conflict does not merge cleanly, else 0. | Proposed; awaiting confirmation. |
+
+## Integration
+
+| ID | Ver | Requirement | Status |
+|---|---|---|---|
+| INT-01 | v1 | `twinspect setup git [--global\|--local] [--default] [--remove]` SHALL define Twinspect as git's difftool and mergetool `twinspect` (the window opens on the two files and git waits until it is closed; `--default` also makes it git's diff.tool / merge.tool; `--remove` takes it out again). `twinspect difftool A B` SHALL open the window on two files and refuse a missing one. | Proposed; awaiting confirmation. |
+| INT-02 | v1 | `twinspect setup explorer [--remove]` (Windows, for the user only, no administrator rights) SHALL put Twinspect in Explorer's right-click Send to menu by writing one file, `Twinspect.cmd`, in the user's Send to folder and nothing in the registry; `--remove` SHALL delete it. Two items sent together SHALL be compared at once; one item sent SHALL be remembered for 10 minutes and the next one sent compared with it; the same item twice, a file with a folder and a path that is gone SHALL be refused with a message. `--registry` SHALL instead add two right-click entries of their own ("Twinspect: select as left", "Twinspect: compare with the selected left") under the user's own classes. | Proposed; awaiting confirmation. |
 
 ## Report
 

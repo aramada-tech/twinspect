@@ -180,6 +180,13 @@ class Comparer:
                     if not n:
                         return "minor", "same XML content (order or layout differs)"
                     return "diff", f"{n}{'+' if x['truncated'] else ''} XML change{'s' if n != 1 else ''}"
+            from . import docs
+            if docs.is_document(lpath) and docs.is_document(rpath) and max(li["size"], ri["size"]) <= textio.TEXT_LIMIT:
+                a, b = textio.read_text(lpath), textio.read_text(rpath)       # DOC-01: compared by their text
+                if a.get("document") and b.get("document"):
+                    if rules.norm_lines(a["lines"], lpath) == rules.norm_lines(b["lines"], rpath):
+                        return "minor", f"same text ({a['document']} document; layout or properties differ)"
+                    return "diff", f"{a['document']} text differs"
             if not rules.text_rules_on() or max(li["size"], ri["size"]) > textio.TEXT_LIMIT:
                 return "diff", ""
             if textio.sniff_binary(lpath) or textio.sniff_binary(rpath):

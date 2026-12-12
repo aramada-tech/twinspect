@@ -273,6 +273,7 @@ def diff(a_lines: list, b_lines: list, rules: Rules | dict | None = None, name: 
                     r["kind"] = "minor"
             elif r["kind"] == "change" and not a[r["l"]].strip() and not b[r["r"]].strip():
                 r["kind"] = "minor"
+    moved = _moves(rows, na, nb)
     hunks, cur = [], None
     for i, r in enumerate(rows):
         if r["kind"] in ("change", "del", "ins"):
@@ -288,11 +289,60 @@ def diff(a_lines: list, b_lines: list, rules: Rules | dict | None = None, name: 
     stats = {"changed": sum(r["kind"] == "change" for r in rows), "deleted": sum(r["kind"] == "del" for r in rows),
              "inserted": sum(r["kind"] == "ins" for r in rows), "minor": sum(r["kind"] == "minor" for r in rows),
              "hunks": len(hunks), "left_lines": len(a), "right_lines": len(b),
-             "indent": sum(bool(r.get("ind")) for r in rows if r["kind"] == "change")}
+             "indent": sum(bool(r.get("ind")) for r in rows if r["kind"] == "change"), "moved": moved}
     out = {"rows": rows, "hunks": hunks, "stats": stats}
     if keep:
         out["indent"] = {"left": indent_style(a), "right": indent_style(b)}
     return out
+
+
+MOVE_MIN_LINES = 2          # a moved block: at least this many lines, or one line of MOVE_MIN_CHARS or more
+MOVE_MIN_CHARS = 20
+
+
+def _moves(rows: list, na: list, nb: list) -> int:
+    """DIF-16: a block of lines deleted in one place and inserted unchanged in another (by the text rules) is a
+    move. Its rows stay deleted / inserted (they still differ in place) and carry moved = {"id", "to"} (the left
+    rows: the right line it went to) or {"id", "from"} (the right rows). Blank lines never start a move.
+    Returns the number of moved blocks."""
+    dels = [i for i, r in enumerate(rows) if r["kind"] == "del"]
+    ins = [i for i, r in enumerate(rows) if r["kind"] == "ins"]
+    if not dels or not ins or len(dels) > 20000 or len(ins) > 20000:
+        return 0
+    at: dict = {}
+    for k in ins:
+        t = nb[rows[k]["r"]]
+        if t.strip():
+            at.setdefault(t, []).append(k)
+    used, n = set(), 0
+
+    def run(d, k):                                   # rows d.. (del) against k.. (ins), line by line
+        m = 0
+        while (d + m < len(rows) and k + m < len(rows) and rows[d + m]["kind"] == "del" and rows[k + m]["kind"] == "ins"
+               and (k + m) not in used and (d + m) not in used
+               and (m == 0 or (rows[d + m]["l"] == rows[d]["l"] + m and rows[k + m]["r"] == rows[k]["r"] + m))
+               and na[rows[d + m]["l"]] == nb[rows[k + m]["r"]]):
+            m += 1
+        return m
+
+    for d in dels:
+        if d in used or not na[rows[d]["l"]].strip():
+            continue
+        best, bk = 0, None
+        for k in at.get(na[rows[d]["l"]], [])[:50]:
+            if k in used:
+                continue
+            m = run(d, k)
+            if m > best:
+                best, bk = m, k
+        if bk is None or not (best >= MOVE_MIN_LINES or len(na[rows[d]["l"]].strip()) >= MOVE_MIN_CHARS):
+            continue
+        n += 1
+        for x in range(best):
+            rows[d + x]["moved"] = {"id": n, "to": rows[bk + x]["r"]}
+            rows[bk + x]["moved"] = {"id": n, "from": rows[d + x]["l"]}
+            used.update((d + x, bk + x))
+    return n
 
 
 def unified(a_lines: list, b_lines: list, a_name: str = "left", b_name: str = "right", context: int = 3,

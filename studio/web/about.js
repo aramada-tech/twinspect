@@ -19,6 +19,7 @@ const ABOUT_FEATURES = [
     "Binary files side by side as bytes (hex and text)",
     "Big files fast: 100,000 lines with 1,000 changes in about half a second",
     "Save as patch (unified diff, as git reads it) for one file pair or the whole folder compare",
+    "Moved blocks of lines marked on both sides (⇄), with where each line went",
   ]],
   ["XML compare", [
     "XML and ARXML compared by structure: elements matched by SHORT-NAME or DEFINITION-REF, not by line",
@@ -59,6 +60,24 @@ const ABOUT_FEATURES = [
   ]],
   ["MCP server", [
     "python -m twinspect mcp: compare folders, diff files and XML from an AI assistant; read only; open the window for a person",
+  ]],
+  ["Pictures", [
+    "PNG, JPEG, GIF, BMP, WebP and ICO: side by side, slider, blink, difference in red",
+    "How many pixels differ and where, with a colour tolerance; different sizes named",
+  ]],
+  ["Documents", [
+    "Word, PowerPoint and OpenDocument compared as their text: headings, lists, tables, slides, notes",
+    "Documents that differ only in layout or properties are minor",
+    "PDF as text page by page, or the pages drawn side by side with the pages that look different marked",
+  ]],
+  ["Three-way merge", [
+    "Base, left and right: one-sided changes taken, conflicts decided by a click (left, right, both, base or your own text)",
+    "The same results as git's own merge; works as git mergetool, or Session > Three-way merge",
+    "Three folders against their ancestor: what each side did, conflicts, the right's changes brought into the left",
+  ]],
+  ["Integration", [
+    "git difftool and mergetool: twinspect setup git",
+    "Windows Explorer: Send to > Twinspect compares two selected files or folders (no registry change)",
   ]],
   ["Report", [
     "One self-contained HTML page (light and dark): both paths, counts, the files under the filter, optionally the changed lines",

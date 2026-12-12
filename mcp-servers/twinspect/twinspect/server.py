@@ -6,6 +6,7 @@ X-Twinspect-Token) and a local Host header, so no other web page in the browser 
 from __future__ import annotations
 
 import json
+import base64
 import os
 import re
 import secrets
@@ -34,16 +35,17 @@ def web_dir() -> str:
     return os.path.join(repo, "studio", "web")
 
 
-TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css",
+TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".css": "text/css",
          ".svg": "image/svg+xml", ".png": "image/png", ".ico": "image/x-icon", ".json": "application/json"}
 
 
 class App:
     """What one running window holds."""
 
-    def __init__(self, left: str = "", right: str = "", home: str | None = None):
+    def __init__(self, left: str = "", right: str = "", home: str | None = None, merge: dict | None = None):
         self.token = secrets.token_urlsafe(24)
-        self.start = {"left": left, "right": right}
+        self.start = {"left": left, "right": right, "merge": merge}
+        self.merge_state: dict | None = None  # the merge window's last save (MRG-03: the exit code for git)
         self.comparer = F.Comparer()
         self.home = home or ops.home_dir()
         self.journal = ops.Journal(self.home)
@@ -112,7 +114,7 @@ class App:
         t = textio.read_text(path)
         zipped = archive.inside_archive(path)
         t.update({"path": path if zipped else os.path.abspath(path), "exists": True, "mtime": st["mtime"],
-                  "eol_name": textio.eol_name(t["eol"]), "readonly": zipped})
+                  "eol_name": textio.eol_name(t["eol"]), "readonly": zipped or bool(t.get("document"))})
         return t
 
     def r_filediff(self, a):
@@ -261,6 +263,56 @@ class App:
     def r_hexnext(self, a):
         return hexdiff.next_diff(_clean(a.get("left")), _clean(a.get("right")), a.get("offset", 0), int(a.get("dir", 1)))
 
+    def r_image(self, a):
+        """Two pictures (IMG-01) or PDFs (PDF-01) as the page needs them: each side as a data URL, with its size."""
+        out = {}
+        for side in ("left", "right"):
+            p = _clean(a.get(side))
+            ext = os.path.splitext(p)[1].lower()
+            st = archive.stat(p) if p else None
+            if not st or st.get("dir"):
+                out[side] = {"exists": False}
+                continue
+            if ext not in RAW_TYPES:
+                raise ValueError(f"not a picture or a PDF: {p}")
+            if st["size"] > IMAGE_LIMIT:
+                out[side] = {"exists": True, "size": st["size"], "too_big": True}
+                continue
+            data = archive.read(p)
+            out[side] = {"exists": True, "size": len(data), "type": RAW_TYPES[ext],
+                         "url": f"data:{RAW_TYPES[ext]};base64," + base64.b64encode(data).decode("ascii")}
+        return out
+
+    def r_merge3(self, a):
+        """Three files merged (MRG-01): the chunks in order, each same / left / right / both / conflict."""
+        from . import merge3
+        out = merge3.load(_clean(a.get("base")), _clean(a.get("left")), _clean(a.get("right")))
+        out["choices"] = list(merge3.CHOICES)
+        return out
+
+    def r_compare3(self, a):
+        """Three folders against their ancestor (MRG-04)."""
+        from . import folders3
+        return folders3.compare(_clean(a.get("base")), _clean(a.get("left")), _clean(a.get("right")), Rules.from_dict(a.get("rules")))
+
+    def r_bringright(self, a):
+        """The right's changes into the left; clean text conflicts merged (MRG-04). Undo through History."""
+        from . import folders3
+        with self.lock:
+            return folders3.bring_right(_clean(a.get("base")), _clean(a.get("left")), _clean(a.get("right")),
+                                        Rules.from_dict(a.get("rules")), self.journal, a.get("merge_clean", True) is not False)
+
+    def r_mergesave(self, a):
+        """The merge result written (MRG-02); `open` = conflicts still open (written with markers)."""
+        path = _clean(a.get("path"))
+        if not path:
+            raise ValueError("Where should the result go? Give the output file.")
+        with self.lock:
+            done = ops.save_text(path, list(a.get("lines") or []), textio.eol_of(a.get("eol") or "LF"),
+                                 a.get("encoding") or "utf-8", bool(a.get("final_newline", True)), self.journal)
+        self.merge_state = {"path": done["path"], "open": int(a.get("open") or 0)}
+        return done
+
     def r_hexsummary(self, a):
         return hexdiff.summary(_clean(a.get("left")), _clean(a.get("right")))
 
@@ -350,6 +402,12 @@ class App:
         p = self._real(_clean(a.get("path")))
         open_path(p)
         return {"opened": p}
+
+
+IMAGE_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif",
+               ".bmp": "image/bmp", ".webp": "image/webp", ".ico": "image/x-icon"}
+IMAGE_LIMIT = 40 * 1024 * 1024
+RAW_TYPES = dict(IMAGE_TYPES, **{".pdf": "application/pdf"})        # handed to the page as they are (IMG-01, PDF-01)
 
 
 def _clean(p) -> str:
@@ -555,8 +613,10 @@ def _watch(app: App, srv) -> None:
             return
 
 
-def run(left: str = "", right: str = "", port: int = 8840, window: bool = True) -> int:
-    app = App(left, right)
+def run(left: str = "", right: str = "", port: int = 8840, window: bool = True, merge: dict | None = None) -> int:
+    """The window; with `merge` a three-way merge, and the exit code tells git whether it was resolved (MRG-03):
+    0 when the result was saved with no conflict open, else 1."""
+    app = App(left, right, merge=merge)
     srv = serve(app, port)
     url = f"http://127.0.0.1:{srv.server_address[1]}/"
     print(f"{PRODUCT} {FULL} at {url}", flush=True)
@@ -569,4 +629,7 @@ def run(left: str = "", right: str = "", port: int = 8840, window: bool = True) 
         pass
     finally:
         srv.server_close()
+    if merge:
+        st = app.merge_state
+        return 0 if st and not st["open"] else 1
     return 0
