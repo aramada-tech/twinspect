@@ -1,5 +1,9 @@
 # Developer changelog (why)
 
+## 0.1.0.018 - 2026-12-12
+
+- At the maintainer's request: every requirement row still proposed marked confirmed by the maintainer 2026-12-12 (75 rows); wording unchanged.
+
 ## 0.1.0.017 - 2026-12-11
 
 - The maintainer confirmed TBL-01 v2, TBL-02, UI-18 v2, UI-19, UI-20 and MCP-05. The area counts at the top of
