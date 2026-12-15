@@ -145,6 +145,44 @@ const Twin = (() => {
     if (S.active === id) { S.active = null; activate((S.tabs[i - 1] || S.tabs[0]).id); } else drawTabs();
   }
 
+  // UI-21: right-click a tab - close it, the others, those to its right, the saved ones, all (as in VS Code)
+  async function closeTabs(ids) {
+    const go = S.tabs.filter((t) => ids.includes(t.id) && t.kind !== "folders" && !t.sheet);
+    if (!go.length) return;
+    const dirty = go.filter((t) => t.dirty);
+    if (dirty.length && !(await confirmBox("Close without saving?", `<p>${dirty.map((t) => esc(t.title)).join(", ")} ${dirty.length > 1 ? "have" : "has"} changes that are not saved.</p>`, "Close without saving", "warn"))) return;
+    const keep = S.tabs.filter((t) => !go.includes(t));
+    if (!keep.length) return closeSession(S.sid, true);
+    const at = S.tabs.findIndex((t) => t.id === S.active);
+    const wasActive = !keep.some((t) => t.id === S.active);
+    const before = S.tabs.slice(0, Math.max(0, at)).filter((t) => keep.includes(t));
+    S.tabs.splice(0, S.tabs.length, ...keep);
+    if (wasActive) { S.active = null; activate((before[before.length - 1] || keep[0]).id); } else drawTabs();
+  }
+  function tabMenu(id, x, y) {
+    const i = S.tabs.findIndex((t) => t.id === id), t = S.tabs[i];
+    const can = (t2) => t2.kind !== "folders" && !t2.sheet;
+    const ids = (list) => list.filter(can).map((t2) => t2.id);
+    const others = ids(S.tabs.filter((t2) => t2.id !== id)), right = ids(S.tabs.slice(i + 1));
+    const saved = ids(S.tabs.filter((t2) => !t2.dirty)), all = ids(S.tabs);
+    menu(x, y, [
+      { label: "Close", key: "Ctrl+W", disabled: !t || !can(t), run: () => closeTabs([id]) },
+      { label: "Close others", disabled: !others.length, run: () => closeTabs(others) },
+      { label: "Close to the right", disabled: !right.length, run: () => closeTabs(right) },
+      { label: "Close saved", disabled: !saved.length, run: () => closeTabs(saved) },
+      { label: "Close all", disabled: !all.length, run: () => closeTabs(all) }]);
+  }
+  function sessionMenu(id, x, y) {
+    const i = S.sessions.findIndex((s) => s.id === id);
+    const others = S.sessions.filter((s) => s.id !== id).map((s) => s.id), right = S.sessions.slice(i + 1).map((s) => s.id);
+    const many = async (list) => { for (const sid of list) await closeSession(sid); };
+    menu(x, y, [
+      { label: "Close the session", run: () => closeSession(id) },
+      { label: "Close other sessions", disabled: !others.length, run: () => many(others) },
+      { label: "Close sessions to the right", disabled: !right.length, run: () => many(right) },
+      { label: "Close all sessions", run: () => many(S.sessions.map((s) => s.id)) }]);
+  }
+
   // ---------------------------------------------------------------------------------------- sessions
   let sessN = 0;
   const curSession = () => S.sessions.find((s) => s.id === S.sid);
@@ -204,6 +242,7 @@ const Twin = (() => {
     $$(".tab", n).forEach((el) => {
       el.addEventListener("mousedown", (e) => { if (e.button === 1) { e.preventDefault(); closeSession(el.dataset.id); } });
       el.addEventListener("click", (e) => { if (e.target.closest(".x")) closeSession(el.dataset.id); else showSession(el.dataset.id); });
+      el.addEventListener("contextmenu", (e) => { e.preventDefault(); sessionMenu(el.dataset.id, e.clientX, e.clientY); });
     });
     const s = curSession();
     $("#tabs").hidden = !s || (s.kind === "file" && !s.book);
@@ -220,6 +259,7 @@ const Twin = (() => {
     $$(".tab", n).forEach((el) => {
       el.addEventListener("mousedown", (e) => { if (e.button === 1) { e.preventDefault(); closeTab(el.dataset.id); } });
       el.addEventListener("click", (e) => { if (e.target.classList.contains("x")) closeTab(el.dataset.id); else if (el.dataset.id !== S.active) activate(el.dataset.id); });
+      el.addEventListener("contextmenu", (e) => { e.preventDefault(); tabMenu(el.dataset.id, e.clientX, e.clientY); });
     });
   }
   const activeTab = () => S.tabs.find((t) => t.id === S.active);

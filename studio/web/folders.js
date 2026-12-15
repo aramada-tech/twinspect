@@ -121,7 +121,27 @@ const Folders = (() => {
       F.vis.set(n.id, v); return v;
     };
     if (F.res) walk(F.res.root);
+    // UI-21: with the orphans hidden, a folder on both sides is coloured by what is still shown - one whose only
+    // differences are files on one side is no longer red (the server's status counts them).
+    F.st = null;
+    if (F.res && (S.filter === "no_orphans" || S.filter === "diffs_no_orphans")) {
+      F.st = new Map();
+      const R = S.rules;
+      const dirSt = (n) => {
+        let st = "same";
+        for (const c of n.children || []) {
+          const s = c.kind === "dir" && c.l && c.r ? dirSt(c) : c.status;
+          if (s === "left_only" || s === "right_only") continue;
+          if (s === "diff" || s === "error" || (s === "minor" && !R.minor_is_same)) st = "diff";
+          else if (s === "minor" && st === "same") st = "minor";
+        }
+        if (n.status === "diff" && !(n.children || []).length) st = "diff";      // a folder that differs by itself
+        F.st.set(n.id, st); return st;
+      };
+      dirSt(F.res.root);
+    }
   }
+  const stOf = (n) => (n.kind === "dir" && F.st && F.st.get(n.id)) || n.status;
   function flatten() {
     const out = [];
     const walk = (n, depth) => {
@@ -303,8 +323,9 @@ const Folders = (() => {
   function rowHtml(i) {
     const { n, d } = F.rows[i];
     const k = key(n);
-    return `<div class="frow st-${n.status}${F.sel.has(k) ? " sel" : ""}${i === F.cur ? " cur" : ""}" data-i="${i}" style="top:${i * RH}px">` +
-      side(n, "l", d) + `<div class="mid" title="${esc(TIP[n.status] + (n.note ? " - " + n.note : ""))}">${MID[n.status] || ""}</div>` + side(n, "r", d) + "</div>";
+    const st = stOf(n);
+    return `<div class="frow st-${st}${F.sel.has(k) ? " sel" : ""}${i === F.cur ? " cur" : ""}" data-i="${i}" style="top:${i * RH}px">` +
+      side(n, "l", d) + `<div class="mid" title="${esc(TIP[st] + (n.note ? " - " + n.note : ""))}">${MID[st] || ""}</div>` + side(n, "r", d) + "</div>";
   }
   function summary() {
     if (!F.res) return;

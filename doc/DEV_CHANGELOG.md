@@ -1,5 +1,16 @@
 # Developer changelog (why)
 
+## 0.1.0.020 - 2026-12-15
+
+- The maintainer, from a Windows screenshot (several file tabs, right-click gave the browser's own menu): "I need to
+  right click to close them all, like VS Code close to the right". UI-21: app.js tabMenu / sessionMenu / closeTabs
+  (one question for all unsaved tabs; Folders and sheet tabs kept).
+- Same message: "when there are no differences when orphans are hidden, do not show the folder as red". The
+  server's folder status counts items on one side only (folders._dir_status). UI-12 v2: folders.js computeVis works
+  out a shown status for folders on both sides while the filter is no_orphans or diffs_no_orphans (F.st, stOf); the
+  server status is unchanged (the report, MCP and the other filters keep it).
+- Browser check (scratch tw_tabmenu_check.py) 12/12.
+
 ## 0.1.0.019 - 2026-12-12
 
 - The maintainer asked for the missing features in order from easiest to hardest, "I want the 3way merge" most;

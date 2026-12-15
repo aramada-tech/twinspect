@@ -44,6 +44,7 @@ const ABOUT_FEATURES = [
   ]],
   ["Window", [
     "Several sessions as tabs, each a folder or file compare with its own file tabs",
+    "Right-click a tab: close it, the others, those to the right, the saved ones or all; the same for sessions",
     "Menu bar and a toolbar with pictures; light and dark theme",
     "Drop a folder or file from the file manager onto either side",
     "Open files are watched and read again when they change on disk",

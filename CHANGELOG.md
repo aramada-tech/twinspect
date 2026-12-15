@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.0.020 - 2026-12-15
+
+- Right-click a tab: Close, Close others, Close to the right, Close saved, Close all; the same for sessions.
+- With the orphans hidden, a folder whose only differences are files on one side is no longer red.
+
 ## 0.1.0.019 - 2026-12-12
 
 - Three-way merge: base, left and right in three columns; one-sided changes taken, conflicts decided by a click

@@ -7,7 +7,7 @@ that no test proves.
 
 Rows marked *browser* are proved by the browser run on the made-up demo (`demo/make_demo.py`), not by the gate.
 
-**Total: 92 requirements.**
+**Total: 93 requirements.**
 
 | Area | Count |
 |---|---|
@@ -16,7 +16,7 @@ Rows marked *browser* are proved by the browser run on the made-up demo (`demo/m
 | XML compare (XML) | 9 |
 | Search (SRCH) | 1 |
 | File operations (OPS) | 8 |
-| Window (UI) | 20 |
+| Window (UI) | 21 |
 | Security (SEC) | 2 |
 | Command line (CLI) | 3 |
 | Tables (TBL) | 2 |
@@ -26,7 +26,7 @@ Rows marked *browser* are proved by the browser run on the made-up demo (`demo/m
 | Documents (DOC, PDF) | 2 |
 | Three-way merge (MRG) | 4 |
 | Integration (INT) | 2 |
-| **Total** | **92** |
+| **Total** | **93** |
 
 ## Folder compare
 
@@ -117,7 +117,7 @@ Rows marked *browser* are proved by the browser run on the made-up demo (`demo/m
 | UI-09 | v1 | *browser* After a compare of a new folder pair, every folder SHALL start closed: only the top level is shown; a folder opens on a click, Enter or Expand all. A search shows the matches inside closed folders. Recomparing the same pair SHALL keep the folders the user opened. | Confirmed by the maintainer 2026-12-12. |
 | UI-10 | v2 | A folder or file dragged from the file manager onto the window SHALL fill the side it is dropped on (left or right half; two at once fill both) and compare when both sides are set. As a window is told only the name and contents of what is dropped, the place SHALL be taken first from the items selected in an open Windows Explorer window (what is dragged from there is selected) when one has that name and kind, else found by name in the folders open in Explorer, near the folders on screen, the recent and saved comparisons and the home folder, and kept only when its contents match - and when none is found there, by a deeper look under the same places, bounded by number of folders and time, (folder: entry names, file sizes, number of entries; file: size and time); several matches SHALL be offered to choose from; none SHALL say so and point to paste, Browse… or dropping on Twinspect's icon (two folders dropped on Twinspect.bat / the exe open compared). | Confirmed by the maintainer 2026-12-12. |
 | UI-11 | v1 | Each file open in a tab SHALL be watched (every 2 s and when the window gets the focus): a side changed or deleted elsewhere SHALL be read again when it holds no unsaved edit, keeping the place in the file (a tab not shown is read when opened); a side with an unsaved edit SHALL get a bar to reload from disk or keep the edit. F5 / ⟳ SHALL read the open file tab again (folders: compare again); Ctrl+F5 SHALL refresh everything - the folders and every file tab, tabs with unsaved edits kept and counted. | Confirmed by the maintainer 2026-12-12. |
-| UI-12 | v1 | *browser* In the folder view a folder's icon SHALL be filled in its status colour, as its name: red when anything inside differs (a file different, or on one side only), purple when the folder is on one side only (an item on one side only - file or folder, name and icon - is purple), the minor colour when only minor changes are inside; an identical folder's icon stays grey. | Confirmed by the maintainer 2026-12-12. |
+| UI-12 | v2 | *browser* In the folder view a folder's icon SHALL be filled in its status colour, as its name: red when anything inside differs (a file different, or on one side only), purple when the folder is on one side only (an item on one side only - file or folder, name and icon - is purple), the minor colour when only minor changes are inside; an identical folder's icon stays grey. **v2:** while the orphans are hidden (the filters "no orphans" and "differences, no orphans") a folder on both sides SHALL take its colour from what is still shown: a folder whose only differences are items on one side only is identical (grey, =), not red. | Proposed; awaiting confirmation. |
 | UI-13 | v1 | *browser* The folder view's toolbar SHALL be buttons with a picture over a label: All, Diffs (a dropdown with every filter), Same, the view (a dropdown: Always show folders; Compare files and folder structure; Only compare files; Ignore folder structure), Minor (minor differences count as identical, on / off), Rules, Copy → / ← Copy, Delete, Expand, Collapse, Select (a dropdown: all shown, the differences, the orphans, left only, right only, newer on either side, clear), Files (open the selected pair), Refresh, Swap, Report. The active filter and view SHALL show as pressed. Always show folders SHALL keep folders on both sides shown under any filter. | Confirmed by the maintainer 2026-12-12. |
 | UI-14 | v1 | *browser* The window SHALL hold several sessions side by side as tabs, each a folder compare or a file compare with its own paths, filter, view, folder state and open file tabs. A file opened from a folder session SHALL open inside that session (its own tab row: Folders and its files). A new session (+, or Session menu) SHALL be a folder or a file compare; a new session given two files becomes a file session, folders typed into a file session open a session of their own. A session SHALL be named after what it compares; switching SHALL bring back its paths and tabs; closing one with unsaved files SHALL ask first; files open in any session SHALL be watched (UI-11). | Confirmed by the maintainer 2026-12-12. |
 | UI-15 | v1 | *browser* A menu bar SHALL offer Session (new folder / file compare, save, saved and recent, close tab / session), Actions (compare, refresh, refresh everything, copy right / left, delete, compare the selected files, swap), Edit (undo, history, select all / differences / orphans, clear), Search (find a name, next / previous difference), View (filters, the three views, always show folders, minor, expand / collapse, light / dark), Tools (rules, report, history) and Help (shortcuts, about). Each entry SHALL do what its button or key does and SHALL be greyed where it does not apply to the shown tab. | Confirmed by the maintainer 2026-12-12. |
@@ -126,6 +126,7 @@ Rows marked *browser* are proved by the browser run on the made-up demo (`demo/m
 | UI-18 | v2 | In the folder compare, right-click with several rows selected (or on a folder) SHALL offer "Compare all (N selected)": every selected file pair opens in its own tab, and of a selected folder the files that differ (asking first above 30 files); also in Edit > Compare all selected. Every "Select ..." item that picks differences (the differences, the orphans, left / right only, newer on either side; toolbar Select menu and Edit menu) SHALL first switch the view to exactly the files it selects (v2): the differences -> Differences, both sides only (no orphans); the orphans -> One side only; left / right only; newer on the left / right. | Confirmed by the maintainer 2026-12-11. |
 | UI-19 | v1 | Help > About Twinspect SHALL list what Twinspect can do, grouped like the requirements (folder compare, file compare, XML compare, tables, search, file operations, window, security, command line, MCP server, report), with the version and the settings folder. | Confirmed by the maintainer 2026-12-11. |
 | UI-20 | v1 | Closing the Twinspect window SHALL end its server within a few seconds, like a desktop program: the page says goodbye when it closes and the server stops 3 s later unless a page of it is open again (a reload or another window of it keeps it running); a window closed without a goodbye (browser killed) SHALL end it after 90 s without a ping. | Confirmed by the maintainer 2026-12-11. |
+| UI-21 | v1 | *browser* Right-clicking a file tab SHALL offer Close, Close others, Close to the right, Close saved and Close all (as in VS Code); the Folders tab and sheet tabs never close; tabs with unsaved changes are named in one question before anything closes; closing the last file tab of a file session closes the session. Right-clicking a session tab SHALL offer Close the session, Close other sessions, Close sessions to the right and Close all sessions. | Proposed; awaiting confirmation. |
 
 ## Security
 
