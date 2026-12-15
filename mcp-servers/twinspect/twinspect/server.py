@@ -21,7 +21,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import folders as F
 from . import archive, hexdiff, ops, patch, report, tablediff, textdiff, textio, xmlcompare
-from .rules import TEXT_PRESETS, Rules, DEFAULT_EXCLUDES
+from .rules import TEXT_PRESETS, Rules, DEFAULT_EXCLUDES, OLD_DEFAULT_EXCLUDES
 from .sessions import Sessions
 from .version import FULL, PRODUCT
 
@@ -64,7 +64,7 @@ class App:
 
     def r_version(self, a):
         return {"product": PRODUCT, "version": FULL, "home": self.home, "default_excludes": DEFAULT_EXCLUDES,
-                "filters": F.FILTERS, "start": self.start, "rules": Rules().to_dict(), "os": os.name,
+                "filters": F.FILTERS, "start": self.start, "rules": Rules().to_dict(), "old_default_excludes": OLD_DEFAULT_EXCLUDES, "os": os.name,
                 "text_presets": {k: list(v) for k, v in TEXT_PRESETS.items()}}
 
     def r_ping(self, a):

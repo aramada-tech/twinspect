@@ -1,5 +1,20 @@
 # Developer changelog (why)
 
+## 0.1.0.021 - 2026-12-15
+
+- The maintainer, two photos of the same folders: in Twinspect `core` showed identical although the right side holds
+  a `__pycache__`; asked to show it like their usual folder view. Cause: CMP-03's default leave-out list. Changes:
+  CMP-03 v2 (system files only; rules.OLD_DEFAULT_EXCLUDES migrated in Rules.from_dict and on page start, server
+  sends old_default_excludes), UI-12 v3 (folders._finish marks only_orphans, shown purple; status kept "diff" so
+  filters, counts, report and MCP answers are unchanged), UI-22 (folders._attrs from st_file_attributes; the letters
+  r/h/s only - the archive bit is on almost every file), UI-23 (rules.show_left_out: _list keeps excluded entries
+  marked, _finish marks their subtrees and recomputes both-sided folders' status without them; counts and
+  flat_list skip them; the page sends show_left_out only with `compare`, never with copy / sync / report).
+- Tests: the demo tree no longer writes .git / __pycache__ (now compared); test_ops01 uses Thumbs.db as the
+  left-out name. UI-22 tested with a fake stat (no Windows here) - the real letters not seen yet.
+- Browser checks (scratch): tw_show_check 10/10; tw_tabmenu_check 12/12 after its folder expectation moved from red
+  to purple; tw_all_check 8/8, tw_filter_check 17/17, tw_more_check 27/27.
+
 ## 0.1.0.020 - 2026-12-15
 
 - The maintainer, from a Windows screenshot (several file tabs, right-click gave the browser's own menu): "I need to

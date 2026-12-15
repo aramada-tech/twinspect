@@ -26,7 +26,9 @@ const Folders = (() => {
   const QUICK = [["all", "All"], ["diffs", "Differences"], ["same", "Identical"], ["orphans", "One side only"]];
   const MID = { same: "=", minor: "≈", diff: "≠", left_only: "◀", right_only: "▶", error: "!" };
   const TIP = { same: "Identical", minor: "Differs only in ignored text (see Rules)", diff: "Different", left_only: "Only on the left",
-    right_only: "Only on the right", error: "Could not be read" };
+    right_only: "Only on the right", error: "Could not be read",
+    oin: "Only items on one side inside", out: "Left out by the rules - shown, not compared" };
+  MID.oin = "≠"; MID.out = "";
   const ICON_DIR = '<svg width="15" height="13" viewBox="0 0 16 13"><path d="M1 2.2C1 1.5 1.5 1 2.2 1h3.6l1.6 1.6h6.4c.7 0 1.2.5 1.2 1.2v7.4c0 .7-.5 1.2-1.2 1.2H2.2C1.5 12.4 1 11.9 1 11.2z" fill="currentColor" opacity=".55"/></svg>';
   const ICON_FILE = '<svg width="12" height="14" viewBox="0 0 12 14"><path d="M1.5.5h6l3 3v9.5c0 .3-.2.5-.5.5h-8.5c-.3 0-.5-.2-.5-.5V1c0-.3.2-.5.5-.5z" fill="none" stroke="currentColor" opacity=".6"/></svg>';
 
@@ -110,11 +112,12 @@ const Folders = (() => {
     const gh = F.grep && F.grep.hits;
     const walk = (n) => {
       let v;
-      if (n.kind === "file") v = (gh ? gh.has(n.id) : fileMatch(n, S.filter)) && (!q || n.name.toLowerCase().includes(q));
+      if (n.kind === "file") v = (gh ? gh.has(n.id) : (S.showOut || fileMatch(n, S.filter))) && (!q || n.name.toLowerCase().includes(q));
       else {
         v = false;
         for (const c of n.children || []) if (walk(c)) v = true;
         if (!v && S.alwaysFolders && !q && !gh && n.l && n.r) v = true;              // Always show folders (UI-13)
+        if (!v && S.showOut && !gh && !q && !(n.children || []).length) v = true;   // UI-23: everything shown
         if (!v && !gh && !nameFiltered() && !(n.children || []).length && (n.status === "left_only" || n.status === "right_only"))
           v = fileMatch(n, S.filter) && (!q || n.name.toLowerCase().includes(q));
       }
@@ -130,6 +133,7 @@ const Folders = (() => {
       const dirSt = (n) => {
         let st = "same";
         for (const c of n.children || []) {
+          if (c.left_out) continue;
           const s = c.kind === "dir" && c.l && c.r ? dirSt(c) : c.status;
           if (s === "left_only" || s === "right_only") continue;
           if (s === "diff" || s === "error" || (s === "minor" && !R.minor_is_same)) st = "diff";
@@ -141,7 +145,8 @@ const Folders = (() => {
       dirSt(F.res.root);
     }
   }
-  const stOf = (n) => (n.kind === "dir" && F.st && F.st.get(n.id)) || n.status;
+  // UI-23 teal for left-out items; UI-12 v3 purple for a folder whose only differences inside are on one side
+  const stOf = (n) => n.left_out ? "out" : (n.kind === "dir" && F.st && F.st.get(n.id)) || (n.only_orphans ? "oin" : n.status);
   function flatten() {
     const out = [];
     const walk = (n, depth) => {
@@ -317,7 +322,7 @@ const Folders = (() => {
     const newer = n.newer === (s === "l" ? "left" : "right");
     const gh = !dir && F.grep && F.grep.hits && F.grep.hits.get(n.id);
     const hit = gh ? (gh[s] ? `<span class="hit" title="${gh[s]} line(s) hold “${esc(F.grep.done)}” - first at line ${gh[s + "l"]}${gh.line ? ": " + esc(gh.line) : ""}">${gh[s]}</span>` : '<span class="hit none" title="Not on this side">0</span>') : "";
-    return `<div class="nm" style="padding-left:${8 + d * 16}px" title="${esc(x.rel)}">${tw}<span class="ic${dir ? " dir" : ""}">${dir ? ICON_DIR : ICON_FILE}</span><span class="tx">${esc(name)}</span>${n.arc ? '<span class="zipb" title="A zip file, shown as a folder: what is inside is compared, read only">zip</span>' : ""}${hit}</div>` +
+    return `<div class="nm" style="padding-left:${8 + d * 16}px" title="${esc(x.rel)}">${tw}<span class="ic${dir ? " dir" : ""}">${dir ? ICON_DIR : ICON_FILE}</span><span class="tx">${esc(name)}</span>${x.attrs ? `<span class="attr" title="Windows attributes: ${esc(x.attrs.split("").map((c) => ({ r: "read-only", h: "hidden", s: "system" })[c]).join(", "))}">(${esc(x.attrs)})</span>` : ""}${n.arc ? '<span class="zipb" title="A zip file, shown as a folder: what is inside is compared, read only">zip</span>' : ""}${hit}</div>` +
       `<div class="num">${dir ? "" : fmtSize(x.size)}</div><div class="tm${newer ? " newer" : ""}" ${newer ? 'title="Newer"' : ""}>${fmtTime(x.mtime)}</div>`;
   }
   function rowHtml(i) {
@@ -635,7 +640,7 @@ const Folders = (() => {
   async function compare(l, r) {
     const pair = l + "|" + r, st = F;            // the session that asked, even if another is shown when it ends
     try {
-      const res = await api("compare", { left: l, right: r, rules: S.rules, structure: S.structure }, { label: "Comparing…" });
+      const res = await api("compare", { left: l, right: r, rules: Object.assign({}, S.rules, { show_left_out: !!S.showOut }), structure: S.structure }, { label: "Comparing…" });
       const isNew = pair !== st.pair;
       st.res = res; st.pair = pair;
       if (isNew) {
@@ -692,6 +697,7 @@ const Folders = (() => {
   Twin.VIEWS.folders = { mount, unmount, key: keyDown };
   const api_ = { compare, refresh, fileMatch, fresh, use(st) { F = st; }, state: () => F,
     setFilter, setStructure, expandAll, selectWhere, selectDiffs, copySel, deleteSel, reportDialog, savePatch, syncDialog,
+    toggleShowOut() { S.showOut = !S.showOut; if (F.res) refresh(); else if (F.el) mount(null, F.el); },
     toggleAlways() { S.alwaysFolders = !S.alwaysFolders; store.set("alwaysFolders", S.alwaysFolders); if (F.res) { rebuild(); if (F.el) mount(null, F.el); } },
     toggleMinor() { S.rules.minor_is_same = !S.rules.minor_is_same; store.set("rules", S.rules); if (F.res) refresh(true); },
     grep,

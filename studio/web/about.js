@@ -4,11 +4,12 @@ const ABOUT_FEATURES = [
     "Two folders compared file by file: identical, minor, different, left only, right only or error; the newer side marked",
     "By content (byte by byte, the default) or quick (size and time only); binary files included",
     "Text rules make a file \"minor\": line endings (on by default), spaces, case, blank lines, C-style comments, text matching your own patterns",
-    "File filter after Report (e.g. *.c;*.h, -*.bak leaves out), ready-made and recent filters; leave-out names (.git, node_modules ...)",
+    "File filter after Report (e.g. *.c;*.h, -*.bak leaves out), ready-made and recent filters; leave-out names (only system files by default); View > Show left-out items lists them in teal",
     "View: All, Differences, Both sides only, Differences on both sides only, Identical, One side only, Left / right newer, Left / right only",
     "Compare files and folder structure, Only compare files, Ignore folder structure (pair by name), Always show folders",
     "Zip files (.zip, .jar, .whl ...) open as folders, read only",
     "One aligned grid with sizes, times, status colours and coloured folder icons; folders start closed",
+    "A folder is red when something inside differs, purple when only items on one side are inside; Windows (r) (h) (s) after a name",
   ]],
   ["File compare", [
     "Side by side, lines aligned, next / previous difference (F8); at the last one, F8 again opens the next file that differs",

@@ -24,8 +24,6 @@ class FolderTests(TmpCase):
         write(self.L, "only_left_dir/a.txt", "a\n")
         write(self.L, "eol.h", "a\nb\n")
         write(self.R, "eol.h", "a\nb\n", eol="\r\n")
-        write(self.L, ".git/config", "x")
-        write(self.R, "__pycache__/m.pyc", b"\x00\x01")
 
     def test_cmp01_statuses(self):
         self.demo()
@@ -49,7 +47,17 @@ class FolderTests(TmpCase):
 
     def test_cmp03_excludes(self):
         self.demo()
-        n = by_rel(F.compare(self.L, self.R))
+        write(self.L, ".git/config", "x")
+        write(self.R, "__pycache__/m.pyc", b"\x00\x01")
+        n = by_rel(F.compare(self.L, self.R))                             # v2: only system files left out
+        self.assertEqual(n[".git"]["status"], "left_only")
+        self.assertEqual(n["__pycache__"]["status"], "right_only")
+        write(self.L, "Thumbs.db", "a"); write(self.R, "Thumbs.db", "b")
+        self.assertNotIn("Thumbs.db", by_rel(F.compare(self.L, self.R)))
+        from twinspect.rules import OLD_DEFAULT_EXCLUDES, DEFAULT_EXCLUDES
+        self.assertEqual(Rules.from_dict({"excludes": list(OLD_DEFAULT_EXCLUDES)}).excludes, DEFAULT_EXCLUDES)
+        self.assertEqual(Rules.from_dict({"excludes": [".git"]}).excludes, [".git"])       # an own list is kept
+        n = by_rel(F.compare(self.L, self.R, {"excludes": [".git", "__pycache__"]}))
         self.assertNotIn(".git", n)
         self.assertNotIn("__pycache__", n)
         n = by_rel(F.compare(self.L, self.R, {"excludes": ["*.c"]}))
@@ -208,6 +216,43 @@ class FolderTests(TmpCase):
         with contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(cli.main(["diff", a, b]), 1)
             self.assertEqual(cli.main(["diff", "--ignore-comments", a, b]), 0)
+
+
+class ShownLikeTheFolderViewTests(TmpCase):
+    def tree(self):
+        write(self.L, "core/a.py", "x"); write(self.R, "core/a.py", "x"); write(self.R, "core/__pycache__/a.pyc", "b")
+        write(self.L, "src/b.c", "1"); write(self.R, "src/b.c", "2"); write(self.R, "src/new.c", "n")
+        write(self.L, "deep/in/a.c", "1"); write(self.L, "deep/in/b.c", "1"); write(self.R, "deep/in/a.c", "1")
+        write(self.L, "Thumbs.db", "t"); write(self.R, "Thumbs.db", "u")
+
+    def test_ui12_a_folder_with_only_one_side_items_inside_is_marked_purple(self):
+        self.tree()
+        n = by_rel(F.compare(self.L, self.R))
+        self.assertTrue(n["core"].get("only_orphans"))
+        self.assertTrue(n["deep"].get("only_orphans") and n["deep/in"].get("only_orphans"))
+        self.assertFalse(n["src"].get("only_orphans"))                   # a real difference inside: red
+        self.assertEqual(n["core"]["status"], "diff")                    # the filters and counts are unchanged
+
+    def test_ui22_windows_attributes_as_letters(self):
+        class St:
+            st_file_attributes = 1 | 2 | 32                              # read-only, hidden, archive
+        self.assertEqual(F._attrs("x", St()), "rh")
+        class Plain:
+            st_file_attributes = 32
+        self.assertEqual(F._attrs("x", Plain()), "")
+        self.assertEqual(F._side("a", {"size": 1, "mtime": 0, "attrs": "h"})["attrs"], "h")
+
+    def test_ui23_left_out_items_listed_marked_and_never_counted(self):
+        self.tree()
+        plain = F.compare(self.L, self.R, {"excludes": ["__pycache__", "Thumbs.db"]})
+        res = F.compare(self.L, self.R, {"show_left_out": True, "excludes": ["__pycache__", "Thumbs.db"]})
+        n = by_rel(res)
+        self.assertTrue(n["Thumbs.db"]["left_out"] and n["core/__pycache__"]["left_out"])
+        self.assertTrue(n["core/__pycache__/a.pyc"]["left_out"])           # everything below a left-out folder
+        self.assertEqual(n["core"]["status"], "same")                      # not counted in its folder
+        self.assertEqual(res["counts"], plain["counts"])
+        self.assertEqual(plain["root"]["status"], res["root"]["status"])
+        self.assertNotIn("Thumbs.db", [x["name"] for x in F.flat_list(res["root"], "all")])
 
 
 class IgnoreTextTests(TmpCase):

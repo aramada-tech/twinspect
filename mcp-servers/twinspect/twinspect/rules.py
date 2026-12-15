@@ -28,8 +28,12 @@ import os
 import re
 from dataclasses import asdict, dataclass, field
 
-DEFAULT_EXCLUDES = [".git", ".svn", ".hg", "__pycache__", "*.pyc", "*.pyo", ".venv", "node_modules",
-                    ".DS_Store", "Thumbs.db", "desktop.ini", ".twinspect"]
+# CMP-03 v2: only the operating system's own files are left out by default - .git, __pycache__, .venv and the
+# like are compared (a folder holding one on one side only shows it). OLD_DEFAULT_EXCLUDES is the list before
+# 0.1.0.021: a page that saved it unchanged is moved to the new one.
+DEFAULT_EXCLUDES = [".DS_Store", "Thumbs.db", "desktop.ini", ".twinspect"]
+OLD_DEFAULT_EXCLUDES = [".git", ".svn", ".hg", "__pycache__", "*.pyc", "*.pyo", ".venv", "node_modules",
+                        ".DS_Store", "Thumbs.db", "desktop.ini", ".twinspect"]
 
 CASE_INSENSITIVE = os.name == "nt"
 _WS = re.compile(r"[ \t]+")
@@ -190,6 +194,7 @@ class Rules:
     includes: list = field(default_factory=list)
     open_archives: bool = True
     case_insensitive_names: bool = CASE_INSENSITIVE
+    show_left_out: bool = False        # UI-23: left-out names listed (marked left_out), never counted
 
     @classmethod
     def from_dict(cls, d: dict | None) -> "Rules":
@@ -205,6 +210,8 @@ class Rules:
                 if isinstance(v, str):
                     v = [x.strip() for x in re.split(r"[;\n,]", v) if x.strip()]
                 v = [str(x) for x in (v or [])]
+                if k == "excludes" and v == OLD_DEFAULT_EXCLUDES:
+                    v = list(DEFAULT_EXCLUDES)
             elif k == "time_tolerance":
                 try:
                     v = max(0.0, float(v))

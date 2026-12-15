@@ -570,6 +570,7 @@ const Twin = (() => {
         { label: tick(S.structure === "files") + "Only compare files", disabled: !inFolders, run: () => Folders.setStructure("files") },
         { label: tick(S.structure === "flat") + "Ignore folder structure", disabled: !inFolders, run: () => Folders.setStructure("flat") },
         { label: tick(S.alwaysFolders) + "Always show folders", disabled: !inFolders, run: () => Folders.toggleAlways() },
+        { label: tick(S.showOut) + "Show left-out items (teal, not compared)", disabled: !inFolders, run: () => Folders.toggleShowOut() },
         { label: tick(S.rules && S.rules.minor_is_same) + "Minor differences count as identical", run: () => Folders.toggleMinor() }, "-",
         { label: "Expand all", disabled: !inFolders, run: () => Folders.expandAll(true) },
         { label: "Collapse all", disabled: !inFolders, run: () => Folders.expandAll(false) }, "-",
@@ -668,6 +669,8 @@ const Twin = (() => {
     setTheme(store.get("theme", ""));
     try { S.info = await api("version", {}, { quiet: true }); } catch (e) { return fail(e); }
     S.rules = Object.assign({}, S.info.rules, store.get("rules", {}));
+    // CMP-03 v2: a saved list that is the former default list becomes the new default list
+    if (Array.isArray(S.rules.excludes) && S.rules.excludes.join("|") === S.info.old_default_excludes.join("|")) S.rules.excludes = S.info.rules.excludes.slice();
     S.filter = store.get("filter", "all"); S.structure = store.get("structure", "tree"); S.alwaysFolders = store.get("alwaysFolders", false);
     if (!["tree", "files", "flat"].includes(S.structure)) S.structure = "tree";
     $("#b-compare").addEventListener("click", compare);

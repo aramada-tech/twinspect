@@ -104,12 +104,29 @@ def _label(node: dict) -> str:
 
 # --------------------------------------------------------------------------------------------- scanning
 
+def _attrs(path: str, st) -> str:
+    """UI-22: the Windows attributes read-only, hidden, system as letters ('' elsewhere or when none)."""
+    a = getattr(st, "st_file_attributes", None)
+    if a is None:
+        try:
+            a = getattr(os.lstat(path), "st_file_attributes", None)
+        except OSError:
+            a = None
+    if not a:
+        return ""
+    return "".join(ch for bit, ch in ((1, "r"), (2, "h"), (4, "s")) if a & bit)
+
+
 def _entry(path: str):
     try:
         st = os.stat(path)
     except OSError:
         return None
-    return {"size": st.st_size, "mtime": st.st_mtime, "dir": stat.S_ISDIR(st.st_mode)}
+    out = {"size": st.st_size, "mtime": st.st_mtime, "dir": stat.S_ISDIR(st.st_mode)}
+    at = _attrs(path, st)
+    if at:
+        out["attrs"] = at
+    return out
 
 
 def _list(folder: str, rel: str, rules: Rules, errors: list) -> dict:
@@ -127,7 +144,9 @@ def _list(folder: str, rel: str, rules: Rules, errors: list) -> dict:
             continue
         r = f"{rel}/{name}" if rel else name
         if rules.excluded(name, r, info["dir"]):
-            continue
+            if not rules.show_left_out:
+                continue
+            info["out"] = True                         # UI-23: listed, marked, never counted
         out[rules.key(name)] = (name, r, info)
     return out
 
@@ -300,7 +319,44 @@ def _arc_node(nid, name, lp, rp, lrel, rrel, li, ri, rules, comparer, ids, error
 
 
 def _side(rel: str, info: dict) -> dict:
-    return {"rel": rel, "size": info["size"], "mtime": info["mtime"]}
+    s = {"rel": rel, "size": info["size"], "mtime": info["mtime"]}
+    if info.get("attrs"):
+        s["attrs"] = info["attrs"]
+    if info.get("out"):
+        s["out"] = True
+    return s
+
+
+def _finish(node: dict, rules: Rules, out: bool = False) -> None:
+    """After the scan: left-out items (UI-23) marked with everything below them and taken out of their folders'
+    status; a folder on both sides whose only differences inside are items on one side marked only_orphans
+    (UI-12 v3, shown purple)."""
+    out = out or bool((node.get("l") or {}).get("out") or (node.get("r") or {}).get("out"))
+    if out:
+        node["left_out"] = True
+    kids = node.get("children") or []
+    for c in kids:
+        _finish(c, rules, out)
+    if node.get("kind") != "dir" or out:
+        return
+    shown = [c for c in kids if not c.get("left_out")]
+    if node.get("l") and node.get("r") and not node.get("arc") and rules.show_left_out:
+        node["status"] = _dir_status(shown, rules)
+    if node.get("l") and node.get("r") and node.get("status") == "diff":
+        def real(n):
+            for c in n.get("children") or []:
+                if c.get("left_out"):
+                    continue
+                s = c["status"]
+                if c.get("kind") == "dir" and c.get("l") and c.get("r") and not c.get("arc"):
+                    if s == "diff" and not c.get("only_orphans"):
+                        return True
+                    continue
+                if s in ("diff", "error") or (s == "minor" and not rules.minor_is_same):
+                    return True
+            return False
+        if not real(node) and not (node.get("arc") and not kids):
+            node["only_orphans"] = True
 
 
 def compare(left: str, right: str, rules: Rules | dict | None = None, structure: str = "tree",
@@ -325,6 +381,7 @@ def compare(left: str, right: str, rules: Rules | dict | None = None, structure:
             "r": {"rel": "", "size": 0, "mtime": 0}, "children": kids}
     root["status"] = _dir_status(kids, rules)
     root["newer"] = None
+    _finish(root, rules)
     return {"root": root, "counts": counts(root, rules), "errors": errors, "took": round(time.time() - t0, 3),
             "left": left, "right": right, "structure": structure, "rules": rules.to_dict()}
 
@@ -488,7 +545,7 @@ def counts(root: dict, rules: Rules) -> dict:
     c = {"files": 0, "left_files": 0, "right_files": 0, "same": 0, "minor": 0, "diff": 0, "left_only": 0,
          "right_only": 0, "error": 0, "left_newer": 0, "right_newer": 0}
     for n in walk(root):
-        if n["kind"] != "file":
+        if n["kind"] != "file" or n.get("left_out"):
             continue
         c["files"] += 1
         c["left_files"] += 1 if n.get("l") else 0
@@ -504,4 +561,4 @@ def counts(root: dict, rules: Rules) -> dict:
 def flat_list(root: dict, flt: str = "all", rules: Rules | None = None) -> list:
     """Every file node that shows under the filter, in tree order (for reports and the command line)."""
     rules = rules or Rules()
-    return [n for n in walk(root) if n["kind"] == "file" and file_matches(n, flt, rules)]
+    return [n for n in walk(root) if n["kind"] == "file" and not n.get("left_out") and file_matches(n, flt, rules)]

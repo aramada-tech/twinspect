@@ -15,13 +15,13 @@ class OpsTests(TmpCase):
         write(self.L, "a.c", "new\n")
         write(self.R, "a.c", "old\n")
         write(self.L, "dir/b.c", "b\n")
-        write(self.L, "dir/.git/x", "secret")
+        write(self.L, "dir/Thumbs.db", "secret")
         j = self.j()
         r = ops.copy(self.L, self.R, [{"l": "a.c", "r": "a.c"}, {"l": "dir", "r": None}], "lr", journal=j)
         self.assertEqual(r["files"], 2)
         self.assertEqual(self.read(self.R, "a.c"), "new\n")
         self.assertEqual(self.read(self.R, "dir/b.c"), "b\n")
-        self.assertFalse(os.path.exists(os.path.join(self.R, "dir", ".git")))   # excluded names are not copied
+        self.assertFalse(os.path.exists(os.path.join(self.R, "dir", "Thumbs.db")))  # excluded names are not copied
         u = j.undo()
         self.assertEqual(self.read(self.R, "a.c"), "old\n")
         self.assertFalse(os.path.exists(os.path.join(self.R, "dir")))

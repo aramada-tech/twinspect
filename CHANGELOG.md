@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.0.021 - 2026-12-15
+
+- .git, __pycache__, .venv and the like are compared now; only system files (Thumbs.db, desktop.ini, .DS_Store)
+  are left out by default.
+- A folder whose only differences inside are files or folders on one side is purple; red means a file inside differs.
+- On Windows, (r) (h) (s) after a name for read-only, hidden and system.
+- View > Show left-out items: names the rules leave out, listed in teal, not counted.
+
 ## 0.1.0.020 - 2026-12-15
 
 - Right-click a tab: Close, Close others, Close to the right, Close saved, Close all; the same for sessions.
