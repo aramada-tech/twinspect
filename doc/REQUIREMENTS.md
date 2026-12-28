@@ -7,7 +7,7 @@ that no test proves.
 
 Rows marked *browser* are proved by the browser run on the made-up demo (`demo/make_demo.py`), not by the gate.
 
-**Total: 95 requirements.**
+**Total: 96 requirements.**
 
 | Area | Count |
 |---|---|
@@ -19,14 +19,14 @@ Rows marked *browser* are proved by the browser run on the made-up demo (`demo/m
 | Window (UI) | 23 |
 | Security (SEC) | 2 |
 | Command line (CLI) | 3 |
-| Tables (TBL) | 2 |
+| Tables (TBL) | 3 |
 | Report (RPT) | 1 |
 | MCP server (MCP) | 5 |
 | Pictures (IMG) | 2 |
 | Documents (DOC, PDF) | 2 |
 | Three-way merge (MRG) | 4 |
 | Integration (INT) | 2 |
-| **Total** | **95** |
+| **Total** | **96** |
 
 ## Folder compare
 
@@ -161,6 +161,7 @@ Rows marked *browser* are proved by the browser run on the made-up demo (`demo/m
 |---|---|---|---|
 | TBL-01 | v2 | CSV, TSV and Excel files (.csv .tsv .tab .xlsx .xlsm; Excel read without any add-on) SHALL open as two tables side by side (Table / Text switch; Excel only as a table): columns paired by header name, rows paired by a chosen key column (the same key = the same row, wherever it is) or by order (equal rows matched, changed rows paired by likeness), changed cells marked, rows on one side only coloured; options header row, ignore case, trim spaces, numbers by value (1.0 = 1); a sheet to pick on each side (the same name by default); filter rows, Only changes, Next / Prev, Save as CSV (status and both values of each column).  The two tables SHALL stand side by side as two panes of half the window each, however many columns (v2): the rows scroll together, sideways both panes move together (one scroll bar under each, Shift+wheel), the row numbers and the header stay in place.| Confirmed by the maintainer 2026-12-11. |
 | TBL-02 | v1 | Two Excel workbooks (.xlsx .xlsm) compared in a new compare SHALL open as one session, the workbook, with one tab per sheet like the files of a folder: every sheet name of either workbook (the left's order, then the right's new sheets), each tab marked identical, differs (with its number of changed rows), only left or only right; the first differing sheet opens; each tab is the table compare of that sheet on both sides (a sheet one side lacks shows as an empty table); Ctrl+PgUp / Ctrl+PgDn go to the previous / next sheet. | Confirmed by the maintainer 2026-12-11. |
+| TBL-03 | v1 | A table compare SHALL pair the rows by the first column unless the user picks another column or the order (the choice of order is remembered; the sheets of a workbook are counted the same way): rows with the same first cell are compared wherever they are, a value on one side only is a row on one side only. A value that repeats: equal rows pair first, then the most alike; a row with an empty key cell belongs to the value above it. When the first column cannot name the rows (not on both sides, mostly empty, mostly repeated, only a running row number, too few values shared) the rows SHALL be paired by order and the status line SHALL say why. Tables with the same data in another order SHALL say so. | Proposed; awaiting confirmation. |
 
 ## Pictures
 

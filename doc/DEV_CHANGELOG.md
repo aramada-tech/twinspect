@@ -1,5 +1,13 @@
 # Developer changelog (why)
 
+## 0.1.0.022 - 2026-12-27
+
+- The maintainer: "make the 1st column the key in order to compare, use them as anchor". A key column could be picked
+  before, but each file opened by order. TBL-03: opts.auto_key (page and workbook send it; the plain call is unchanged),
+  _no_key refuses a first column that would pair wrongly - a running row number shifts every row after an insert.
+- _pair_keys replaces first come, first served for repeated keys. Right-only rows are placed in one pass (the old loop
+  rebuilt its index for each one).
+
 ## 0.1.0.021 - 2026-12-15
 
 - The maintainer, two photos of the same folders: in Twinspect `core` showed identical although the right side holds

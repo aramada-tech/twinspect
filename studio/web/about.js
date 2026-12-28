@@ -29,7 +29,7 @@ const ABOUT_FEATURES = [
   ]],
   ["Tables", [
     "Excel (.xlsx .xlsm), CSV and TSV as two tables side by side, half the window each, scrolling together",
-    "Rows matched by a key column or by order, changed cells marked; header row, ignore case, trim spaces, numbers by value",
+    "Rows matched by the first column, another key column or by order, changed cells marked; header row, ignore case, trim spaces, numbers by value",
     "Two Excel workbooks open as one session with a tab per sheet, each tab marked same, differs or one side only",
     "Filter rows, only changes, save as CSV",
   ]],

@@ -4,10 +4,12 @@
 "use strict";
 const TableView = (() => {
   const { $, $$, esc, api, toast, fail, status, store } = Twin;
-  const RH = 22;
+  const RH = 22, AUTO = "::first-column::";   // AUTO: the first column names the rows, when it can (TBL-03)
+  const ask = (o) => ({ keys: o.key && o.key !== AUTO ? [o.key] : null, header: o.header,
+    opts: { ignore_case: o.ignore_case, trim: o.trim, numbers: o.numbers, auto_key: o.key === AUTO }, lsheet: o.lsheet, rsheet: o.rsheet });
 
   function opts(t) {
-    if (!t.tv) t.tv = Object.assign({ key: "", ignore_case: false, trim: true, numbers: true, header: true, q: "", lsheet: null, rsheet: null, cur: -1 }, store.get("tableOpts", {}), { cur: -1, q: "", key: "" });
+    if (!t.tv) t.tv = Object.assign({ key: AUTO, ignore_case: false, trim: true, numbers: true, header: true, q: "", lsheet: null, rsheet: null, cur: -1 }, store.get("tableOpts", {}), { cur: -1, q: "", key: store.get("tableOpts", {}).by_order ? "" : AUTO });
     if (t.sheet) { t.tv.lsheet = t.sheet; t.tv.rsheet = t.sheet; }     // a sheet tab of a workbook session (TBL-02)
     return t.tv;
   }
@@ -15,19 +17,18 @@ const TableView = (() => {
     const o = opts(t), box = $("#tv", el);
     let res;
     try {
-      res = await api("table", { left: t.L.path, right: t.R.path, keys: o.key ? [o.key] : null, header: o.header,
-        opts: { ignore_case: o.ignore_case, trim: o.trim, numbers: o.numbers }, lsheet: o.lsheet, rsheet: o.rsheet }, { label: "Comparing the tables…" });
+      res = await api("table", { left: t.L.path, right: t.R.path, ...ask(o) }, { label: "Comparing the tables…" });
     } catch (e) { box.innerHTML = `<div class="empty-note">${esc(e.message)}</div>`; return fail(e); }
     if (!Twin.isShown(t)) return;
     if (res.error) {
-      if (o.key) { toast(res.error + " - rows paired by order instead.", true); o.key = ""; return mount(t, el); }
+      if (o.key && o.key !== AUTO) { toast(res.error + " - rows paired by order instead.", true); o.key = ""; return mount(t, el); }
       box.innerHTML = `<div class="empty-note">${esc(res.error)}</div>`; return;
     }
     t.tres = res;
     const both = res.columns.filter((c) => c[1] != null && c[2] != null).map((c) => c[0]);
     const sheets = (side) => { const s = res[side]; return !t.sheet && s.sheets && s.sheets.length > 1 ? `<label>${side === "left" ? "Left" : "Right"} sheet</label><select id="tv-${side[0]}s">${s.sheets.map((n) => `<option ${n === s.sheet ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>` : ""; };
     box.innerHTML = `<div class="tv-bar">
-        <label>Match rows by</label><select id="tv-key"><option value="">Order (row by row)</option>${both.map((c) => `<option value="${esc(c)}" ${c === o.key ? "selected" : ""}>Key: ${esc(c)}</option>`).join("")}</select>
+        <label>Match rows by</label><select id="tv-key" title="A key names the row: rows with the same key are compared, wherever they are"><option value="${AUTO}" ${o.key === AUTO ? "selected" : ""}>First column${res.auto && res.auto.column ? ": " + esc(res.auto.column) : res.columns.length ? ": " + esc(res.columns[0][0]) : ""}${res.auto && !res.auto.used ? " (not usable)" : ""}</option><option value="" ${o.key === "" ? "selected" : ""}>Order (row by row)</option>${both.map((c) => `<option value="${esc(c)}" ${c === o.key ? "selected" : ""}>Key: ${esc(c)}</option>`).join("")}</select>
         ${sheets("left")}${sheets("right")}
         <label class="chk" title="The first row holds the column names"><input type="checkbox" id="tv-h" ${o.header ? "checked" : ""}> <span>Header row</span></label>
         <label class="chk"><input type="checkbox" id="tv-ic" ${o.ignore_case ? "checked" : ""}> <span>Ignore case</span></label>
@@ -38,9 +39,9 @@ const TableView = (() => {
         <button id="tv-csv" title="The compare as one CSV file, left and right value of each column">Save as CSV</button></div>
       <div class="tv-grid" id="tv-grid" tabindex="0"><div class="tv-sp"></div></div>
       <div class="tv-hs"><div class="hs" id="tv-hl"><div></div></div><span class="m"></span><div class="hs" id="tv-hr"><div></div></div></div>`;
-    const re = () => { store.set("tableOpts", { ignore_case: o.ignore_case, trim: o.trim, numbers: o.numbers, header: o.header }); mount(t, el); };
+    const re = () => { store.set("tableOpts", { ignore_case: o.ignore_case, trim: o.trim, numbers: o.numbers, header: o.header, auto_key: o.key !== "", by_order: o.key === "" }); mount(t, el); };
     $("#tv-key", box).onchange = (e) => { o.key = e.target.value; o.cur = -1; re(); };
-    $("#tv-h", box).onchange = (e) => { o.header = e.target.checked; o.key = ""; re(); };
+    $("#tv-h", box).onchange = (e) => { o.header = e.target.checked; if (o.key) o.key = AUTO; re(); };
     $("#tv-ic", box).onchange = (e) => { o.ignore_case = e.target.checked; re(); };
     $("#tv-tr", box).onchange = (e) => { o.trim = e.target.checked; re(); };
     $("#tv-nu", box).onchange = (e) => { o.numbers = e.target.checked; re(); };
@@ -51,8 +52,7 @@ const TableView = (() => {
     $("#tv-q", box).addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); e.target.value = ""; o.q = ""; build(t); draw(t); $("#tv-grid", box).focus(); } });
     $("#tv-csv", box).onclick = async () => {
       try {
-        const r = await api("tablecsv", { left: t.L.path, right: t.R.path, keys: o.key ? [o.key] : null, header: o.header,
-          opts: { ignore_case: o.ignore_case, trim: o.trim, numbers: o.numbers }, lsheet: o.lsheet, rsheet: o.rsheet }, { label: "Writing the CSV…" });
+        const r = await api("tablecsv", { left: t.L.path, right: t.R.path, ...ask(o) }, { label: "Writing the CSV…" });
         const nm = (p) => String(p || "").split(/[\\/]/).pop().replace(/\.[^.]*$/, "");
         Twin.download(`${nm(t.L.path)}_vs_${nm(t.R.path)}.csv`, "﻿" + r.csv, "text/csv");
         toast("CSV saved to your downloads.");
@@ -133,8 +133,8 @@ const TableView = (() => {
   function info(t) {
     const c = t.tres.counts, o = opts(t);
     status(c.diff + c.left_only + c.right_only ? `<b>${c.diff}</b> row(s) differ (${c.cells} cell(s)) · <span style="color:var(--orph)">${c.left_only} only left · ${c.right_only} only right</span> · ${c.same} same`
-      : "<b>The tables hold the same data</b>",
-    `${t.tres.left.rows.length} / ${t.tres.right.rows.length} rows · ${t.tres.columns.length} column(s) · rows by ${o.key ? "key " + esc(o.key) : "order"}${t.tres.left.truncated || t.tres.right.truncated ? " · only the first 300,000 rows" : ""}`);
+      : `<b>The tables hold the same data</b>${t.tres.reordered ? " · some rows are in another order" : ""}`,
+    `${t.tres.left.rows.length} / ${t.tres.right.rows.length} rows · ${t.tres.columns.length} column(s) · rows by ${t.tres.keys.length ? "key " + esc(t.tres.keys.join(", ")) : "order" + (t.tres.auto && t.tres.auto.why ? " (first column not used: " + esc(t.tres.auto.why) + ")" : "")}${t.tres.left.truncated || t.tres.right.truncated ? " · only the first 300,000 rows" : ""}`);
     const p = $("#fd-pos", t.el);
     const diffs = t.tres.rows.map((r, i) => (r.st !== "same" ? i : -1)).filter((i) => i >= 0);
     const at = diffs.indexOf(o.cur);

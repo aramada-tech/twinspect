@@ -212,6 +212,42 @@ class MoreTests(TmpCase):
         self.assertEqual([(y["st"], y["d"]) for y in x["rows"]], [("diff", [1]), ("same", []), ("right_only", [])])
         self.assertEqual(tablediff.read(os.path.join(self.L, "b.xlsx"), "Data", header=False)["header"], ["A", "B"])
 
+    def test_tbl03_the_first_column_is_the_anchor(self):
+        auto = {"auto_key": True}
+
+        def go(left, right, **o):
+            write(self.L, "k.csv", left)
+            write(self.R, "k.csv", right)
+            r = tablediff.compare_files(os.path.join(self.L, "k.csv"), os.path.join(self.R, "k.csv"), None, dict(auto, **o))
+            return r, [(x["st"], x["l"], x["r"], x["d"]) for x in r["rows"]]
+        # moved, changed almost whole, added, removed: each row meets the row of its key
+        r, rows = go("id,a,b\nR1,1,1\nR2,2,2\nR3,3,3\nR4,4,4\n", "id,a,b\nR3,3,3\nR9,9,9\nR1,7,8\nR2,2,2\n")
+        self.assertEqual((r["keys"], r["auto"]["used"], r["reordered"]), (["id"], True, True))
+        self.assertEqual(rows, [("diff", 0, 2, [1, 2]), ("same", 1, 3, []), ("same", 2, 0, []), ("right_only", None, 1, []),
+                                ("left_only", 3, None, [])])
+        # a key that repeats: the equal row first, then the most alike
+        r, rows = go("id,a,b\nX,1,1\nX,2,2\nY,5,5\nZ,6,6\n", "id,a,b\nX,2,2\nX,1,9\nY,5,5\nZ,6,6\n")
+        self.assertEqual(rows[:2], [("diff", 0, 1, [2]), ("same", 1, 0, [])])
+        # an empty key cell belongs to the key above (merged cells)
+        r, rows = go("id,a\nA,1\n,2\nB,1\n,2\n", "id,a\nB,1\n,2\nA,1\n,3\n")
+        self.assertEqual(rows, [("same", 0, 2, []), ("diff", 1, 3, [1]), ("same", 2, 0, []), ("same", 3, 1, [])])
+        # a first column that cannot name the rows: by order, with the reason
+        for left, right, why in (
+                ("n,a\n1,x\n2,y\n3,z\n", "n,a\n1,w\n2,x\n3,y\n4,z\n", "it only numbers the rows"),
+                ("t,a\nok,1\nok,2\nok,3\n", "t,a\nok,1\nok,2\nok,4\n", "its values repeat too often"),
+                ("t,a\n,1\n,2\nq,3\n", "t,a\n,1\n,2\nq,4\n", "most of its cells are empty"),
+                ("t,a\nq,1\nw,2\n", "t,a\ne,1\nr,2\n", "the two sides share too few of its values"),
+                ("t,a\nq,1\n", "u,a\nq,1\n", "the first column is not on both sides")):
+            r, rows = go(left, right)
+            self.assertEqual((r["keys"], r["auto"]["used"], r["auto"]["why"]), ([], False, why))
+        r, rows = go("n,a\n1,x\n2,y\n3,z\n", "n,a\n1,w\n2,x\n3,y\n4,z\n")
+        self.assertEqual(r["counts"]["right_only"], 1)
+        # a chosen key wins over the first column
+        r = tablediff.compare_files(os.path.join(self.L, "k.csv"), os.path.join(self.R, "k.csv"), ["a"], auto)
+        self.assertEqual((r["keys"], r["auto"], r["counts"]["same"]), (["a"], None, 0))
+        js = open(os.path.join(server.web_dir(), "tableview.js"), encoding="utf-8").read()
+        self.assertIn("auto_key: o.key === AUTO", js)
+
     def test_ui20_server_ends_soon_after_the_window_closes(self):
         from twinspect import server
         app = server.App("", "")

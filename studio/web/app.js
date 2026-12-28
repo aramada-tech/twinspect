@@ -296,7 +296,7 @@ const Twin = (() => {
   // two Excel workbooks: the session is the workbook, each sheet a tab, like a folder of files (TBL-02)
   async function openBook(s, l, r) {
     let res;
-    try { res = await api("workbook", { left: l, right: r, opts: store.get("tableOpts", {}) }, { label: "Reading the sheets…" }); } catch (e) { return fail(e); }
+    try { res = await api("workbook", { left: l, right: r, opts: { auto_key: true, ...store.get("tableOpts", {}) } }, { label: "Reading the sheets…" }); } catch (e) { return fail(e); }
     if (res.error) { toast(res.error, true); return openFiles(l, r); }
     s.book = true; s.title = fileTitle(l, r);
     const was = S.active;

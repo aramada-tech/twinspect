@@ -1,7 +1,8 @@
 """Tables compared row by row and cell by cell (TBL-01): CSV / TSV / text tables and Excel workbooks (.xlsx,
 .xlsm, read with the standard library only).
 
-Rows are paired by key columns when given (the same key = the same row, wherever it is), else by their order
+Rows are paired by key columns when given (the same key = the same row, wherever it is), by the first column when
+asked to choose (opts auto_key, TBL-03) and it can name the rows, else by their order
 (the line matcher pairs rows that are equal and puts the rest side by side). Columns are paired by header name.
 """
 from __future__ import annotations
@@ -241,7 +242,14 @@ def compare(L: dict, R: dict, keys: list | None = None, opts: dict | None = None
                 out.append(k)
         return out
 
-    kcols = []
+    kcols, auto = [], None
+    if o.get("auto_key") and not keys:                                      # TBL-03: the first column as the anchor
+        k = 0 if cols and cols[0][1] is not None and cols[0][2] is not None and cols[0][0].lower() not in ign else None
+        why = "the first column is not on both sides" if k is None else _no_key(
+            [_norm(cell(r, cols[k][1]), o) for r in L["rows"]], [_norm(cell(r, cols[k][2]), o) for r in R["rows"]])
+        auto = {"column": cols[0][0] if cols else "", "used": not why, "why": why}
+        if not why:
+            kcols.append(k)
     for kname in keys or []:
         k = next((x for x, c in enumerate(cols) if c[0].lower() == str(kname).lower() and c[1] is not None and c[2] is not None), None)
         if k is None:
@@ -251,32 +259,25 @@ def compare(L: dict, R: dict, keys: list | None = None, opts: dict | None = None
     if kcols:
         def kv(row, side):
             return tuple(_norm(cell(row, cols[k][1 if side == "l" else 2]), o) for k in kcols)
-        rindex: dict = {}
-        for j, rr in enumerate(R["rows"]):
-            rindex.setdefault(kv(rr, "r"), []).append(j)
-        taken = set()
+        pair = _pair_keys(_groups(L["rows"], lambda r: kv(r, "l")), _groups(R["rows"], lambda r: kv(r, "r")),
+                          lambda i: rowkey(L["rows"][i], "l"), lambda j: rowkey(R["rows"][j], "r"))
+        taken = set(pair.values())
+        after: dict = {}                 # right-only rows after the row before them on the right
+        last = None
+        for j in range(len(R["rows"])):
+            if j in taken:
+                last = j
+            else:
+                after.setdefault(last, []).append({"st": "right_only", "l": None, "r": j, "d": []})
+        rows += after.get(None, [])
         for i, lr in enumerate(L["rows"]):
-            lst = rindex.get(kv(lr, "l"))
-            j = None
-            while lst:
-                j = lst.pop(0)
-                if j not in taken:
-                    break
-                j = None
+            j = pair.get(i)
             if j is None:
                 rows.append({"st": "left_only", "l": i, "r": None, "d": []})
-            else:
-                taken.add(j)
-                d = diffs(lr, R["rows"][j])
-                rows.append({"st": "diff" if d else "same", "l": i, "r": j, "d": d})
-        # right-only rows after the row before them on the right
-        pos = {r["r"]: n for n, r in enumerate(rows) if r["r"] is not None}
-        extra = [j for j in range(len(R["rows"])) if j not in taken]
-        for j in reversed(extra):
-            before = max((p for p in range(j) if p in pos), default=None)
-            at = pos[before] + 1 if before is not None else 0
-            rows.insert(at, {"st": "right_only", "l": None, "r": j, "d": []})
-            pos = {r["r"]: n for n, r in enumerate(rows) if r["r"] is not None}
+                continue
+            d = diffs(lr, R["rows"][j])
+            rows.append({"st": "diff" if d else "same", "l": i, "r": j, "d": d})
+            rows += after.get(j, [])
     else:
         a = [rowkey(r, "l") for r in L["rows"]]
         b = [rowkey(r, "r") for r in R["rows"]]
@@ -299,7 +300,78 @@ def compare(L: dict, R: dict, keys: list | None = None, opts: dict | None = None
     for r in rows:
         c[r["st"]] += 1
     c["cells"] = sum(len(r["d"]) for r in rows)
-    return {"columns": cols, "rows": rows, "counts": c, "keys": [cols[k][0] for k in kcols]}
+    order = [r["r"] for r in rows if r["l"] is not None and r["r"] is not None]
+    return {"columns": cols, "rows": rows, "counts": c, "keys": [cols[k][0] for k in kcols], "auto": auto,
+            "reordered": any(x > y for x, y in zip(order, order[1:]))}
+
+
+def _no_key(a: list, b: list) -> str:
+    """Why the first column's values (left, right) cannot name the rows; "" when they can (TBL-03)."""
+    fa, fb = [v for v in a if v], [v for v in b if v]
+    if not a or not b:
+        return "one table has no rows"
+    for f, n in ((fa, len(a)), (fb, len(b))):
+        if len(f) * 2 < n:
+            return "most of its cells are empty"
+        if len(set(f)) * 2 < len(f):
+            return "its values repeat too often"
+
+    def running(v):
+        try:
+            x = [float(i) for i in v]
+        except ValueError:
+            return False
+        return len(x) > 1 and x[0] in (0.0, 1.0) and all(q - p == 1 for p, q in zip(x, x[1:]))
+    if running(fa) and running(fb):
+        return "it only numbers the rows"
+    if len(set(fa) & set(fb)) * 3 < min(len(set(fa)), len(set(fb))):
+        return "the two sides share too few of its values"
+    return ""
+
+
+def _groups(rows: list, key) -> dict:
+    """{key: [row numbers]}. A row with an empty key belongs to the key above it (merged cells of a sheet)."""
+    out: dict = {}
+    last = None
+    for i, r in enumerate(rows):
+        k = key(r)
+        if any(k) or last is None:
+            last = k
+        out.setdefault(last, []).append(i)
+    return out
+
+
+def _pair_keys(ga: dict, gb: dict, la, rb) -> dict:
+    """{left row: right row}. A key that repeats: equal rows first, then the most alike, then in order (TBL-03)."""
+    pair = {}
+    for k, ls in ga.items():
+        rs = gb.get(k) or []
+        if len(ls) == 1 and len(rs) == 1:
+            pair[ls[0]] = rs[0]
+            continue
+        if not rs:
+            continue
+        a, b = {i: la(i) for i in ls}, {j: rb(j) for j in rs}
+        same: dict = {}
+        for j in rs:
+            same.setdefault(b[j], []).append(j)
+        for i in ls:
+            if same.get(a[i]):
+                pair[i] = same[a[i]].pop(0)
+        used = {pair[i] for i in ls if i in pair}
+        l2, r2 = [i for i in ls if i not in pair], [j for j in rs if j not in used]
+        if l2 and r2 and len(l2) * len(r2) <= 40000:
+            best = sorted((-sum(x == y for x, y in zip(a[i], b[j])), abs(m - n), m, n)
+                          for m, i in enumerate(l2) for n, j in enumerate(r2))
+            dl, dr = set(), set()
+            for _s, _g, m, n in best:
+                if m not in dl and n not in dr:
+                    pair[l2[m]] = r2[n]
+                    dl.add(m)
+                    dr.add(n)
+        else:
+            pair.update(zip(l2, r2))
+    return pair
 
 
 def _pair_block(a, b, i1, i2, j1, j2):

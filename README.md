@@ -120,7 +120,7 @@ python -m twinspect setup explorer                             # Windows: Explor
 
 ### Tables: CSV and Excel
 
-- CSV, TSV and Excel workbooks (.xlsx) as two tables side by side: rows paired by a key column you pick (so a moved
+- CSV, TSV and Excel workbooks (.xlsx) as two tables side by side: rows paired by the first column, or another you pick (so a moved
   row is still the same row) or by order, columns by name, changed cells marked.
 - Ignore case, trim spaces, numbers by value (1.0 = 1); a sheet per side; filter rows, only changes, Save as CSV.
 

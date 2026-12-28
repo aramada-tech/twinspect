@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.0.022 - 2026-12-27
+
+- Tables: rows are matched by the first column by default, so a moved, added or removed row no longer shifts the rest.
+  Pick another column or the order under "Match rows by".
+- Repeated keys pair the most alike rows; an empty key cell belongs to the key above it.
+- Tables with the same data in another order say so.
+
 ## 0.1.0.021 - 2026-12-15
 
 - .git, __pycache__, .venv and the like are compared now; only system files (Thumbs.db, desktop.ini, .DS_Store)
