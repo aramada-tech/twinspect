@@ -73,7 +73,7 @@ const Twin = (() => {
         if (done) return; done = true;
         let out = v;
         if (opts.collect && v) out = opts.collect(d, v);
-        if (out === false) { done = false; return; }        // collect refused: stay open
+        if (opts.collect && out === false) { done = false; return; }        // collect refused: stay open
         m.hidden = true; document.removeEventListener("keydown", onKey, true); resolve(out);
       };
       btns.forEach((x) => {
@@ -135,10 +135,21 @@ const Twin = (() => {
     if (t) VIEWS[t.kind].mount(t, v);
     drawTabs();
   }
+  const live = (v) => { if (v != null) store.set("live", !!v); return store.get("live", true) !== false; };     // UI-25
+  /** Unsaved files before they are closed: save them, drop the changes, or stay. True = go on and close. */
+  async function askSave(tabs, title) {
+    const dirty = tabs.filter((t) => t.dirty); if (!dirty.length) return true;
+    if (dirty.some((t) => t.kind !== "file")) return confirmBox("Close without saving?", `<p>${dirty.map((t) => esc(t.title)).join(", ")} ${dirty.length > 1 ? "have" : "has"} changes that are not saved.</p>`, "Close without saving", "warn");
+    const v = await modal(title || "Save before closing?", `<p>${dirty.map((t) => `<b>${esc(t.title)}</b> (${[t.dirtyL && "left", t.dirtyR && "right"].filter(Boolean).join(" and ")})`).join(", ")} ${dirty.length > 1 ? "have" : "has"} changes that are not saved.</p>`,
+      [{ label: "Cancel", value: null }, { label: "Don't save", value: "drop", cls: "warn" }, { label: "Save", value: "save", cls: "primary" }]);
+    if (v !== "save") return v === "drop";
+    for (const t of dirty) if (!(await FileDiff.saveAll(t))) return false;                 // not written: nothing is closed
+    return true;
+  }
   async function closeTab(id) {
     const t = S.tabs.find((x) => x.id === id);
     if (!t || t.kind === "folders") return;
-    if (t.dirty && !(await confirmBox("Close without saving?", `<p>${esc(t.title)} has changes that are not saved.</p>`, "Close without saving", "warn"))) return;
+    if (!(await askSave([t]))) return;
     const i = S.tabs.indexOf(t);
     S.tabs.splice(i, 1);
     if (!S.tabs.length) return closeSession(S.sid, true);           // a file session's only tab
@@ -149,8 +160,7 @@ const Twin = (() => {
   async function closeTabs(ids) {
     const go = S.tabs.filter((t) => ids.includes(t.id) && t.kind !== "folders" && !t.sheet);
     if (!go.length) return;
-    const dirty = go.filter((t) => t.dirty);
-    if (dirty.length && !(await confirmBox("Close without saving?", `<p>${dirty.map((t) => esc(t.title)).join(", ")} ${dirty.length > 1 ? "have" : "has"} changes that are not saved.</p>`, "Close without saving", "warn"))) return;
+    if (!(await askSave(go))) return;
     const keep = S.tabs.filter((t) => !go.includes(t));
     if (!keep.length) return closeSession(S.sid, true);
     const at = S.tabs.findIndex((t) => t.id === S.active);
@@ -203,14 +213,16 @@ const Twin = (() => {
     $("#p-left").value = s.left; $("#p-right").value = s.right;
     S.filter = s.filter; S.structure = s.structure; S.search = s.search; S.alwaysFolders = s.alwaysFolders;
     Folders.use(s.F);
-    $("#p-left").placeholder = s.kind === "file" ? "File on the left" : "Folder or file on the left";
-    $("#p-right").placeholder = s.kind === "file" ? "File on the right" : "Folder or file on the right";
+    const what = s.excel ? "Excel or CSV file" : s.kind === "file" ? "File" : "Folder or file";
+    $("#p-left").placeholder = what + " on the left"; $("#p-right").placeholder = what + " on the right";
     activate(s.active || (s.tabs[0] && s.tabs[0].id));
     drawSessions();
   }
   function newSession(kind, left, right) {
     stash();
-    const s = { id: "s" + (++sessN), kind: kind || "", title: kind === "file" ? "New file compare" : "New folder compare",
+    const excel = kind === "excel";                       // a file session that starts with Excel files (UI-24)
+    if (excel) kind = "file";
+    const s = { id: "s" + (++sessN), kind: kind || "", excel, title: excel ? "New Excel compare" : kind === "file" ? "New file compare" : "New folder compare",
       tabs: [], active: null, left: left || "", right: right || "", filter: store.get("filter", "all"),
       structure: S.structure || "tree", search: "", alwaysFolders: !!S.alwaysFolders, F: Folders.fresh() };
     s.tabs.push(kind === "file" ? { id: "pick", kind: "pick", title: "Choose two files" } : { id: "folders", kind: "folders", title: "Folders" });
@@ -222,7 +234,7 @@ const Twin = (() => {
   async function closeSession(id, force) {
     const s = S.sessions.find((x) => x.id === id); if (!s) return;
     const tabs = s.id === S.sid ? S.tabs : s.tabs;
-    if (!force && tabs.some((t) => t.dirty) && !(await confirmBox("Close the session?", `<p>${esc(s.title)} has files with changes that are not saved.</p>`, "Close without saving", "warn"))) return;
+    if (!force && !(await askSave(tabs))) return;
     const i = S.sessions.indexOf(s);
     S.sessions.splice(i, 1);
     if (S.sid === id) {
@@ -238,7 +250,7 @@ const Twin = (() => {
   function drawSessions() {
     const n = $("#sessions");
     n.innerHTML = S.sessions.map((s) => `<div class="tab sess${s.id === S.sid ? " on" : ""}" data-id="${esc(s.id)}" title="${esc(s.left && s.right ? s.left + "\n" + s.right : s.title)}" role="tab">` +
-      `${SESS_IC[s.book ? "book" : s.kind === "file" ? "file" : "folder"]}<span class="${(s.id === S.sid ? S.tabs : s.tabs).some((t) => t.dirty) ? "dirty" : ""}">${esc(s.title)}</span><button class="x" title="Close the session">✕</button></div>`).join("");
+      `${SESS_IC[s.book || s.excel ? "book" : s.kind === "file" ? "file" : "folder"]}<span class="${(s.id === S.sid ? S.tabs : s.tabs).some((t) => t.dirty) ? "dirty" : ""}">${esc(s.title)}</span><button class="x" title="Close the session">✕</button></div>`).join("");
     $$(".tab", n).forEach((el) => {
       el.addEventListener("mousedown", (e) => { if (e.button === 1) { e.preventDefault(); closeSession(el.dataset.id); } });
       el.addEventListener("click", (e) => { if (e.target.closest(".x")) closeSession(el.dataset.id); else showSession(el.dataset.id); });
@@ -248,7 +260,7 @@ const Twin = (() => {
     $("#tabs").hidden = !s || (s.kind === "file" && !s.book);
   }
   function newSessionMenu(x, y) {
-    menu(x, y, [{ label: "New folder compare", run: () => newSession("folder") }, { label: "New file compare", run: () => newSession("file") },
+    menu(x, y, [{ label: "New folder compare", run: () => newSession("folder") }, { label: "New Excel compare", run: () => newSession("excel") }, { label: "New file compare", run: () => newSession("file") },
       { label: "Three-way merge…", run: () => MergeView.dialog() }]);
   }
   function drawTabs() {
@@ -279,6 +291,7 @@ const Twin = (() => {
     if (a.kind !== b.kind) return fail(new Error("One side is a folder and the other a file. Choose two folders or two files."));
     const s = curSession();
     if (a.kind === "file" && b.kind === "file") {
+      api("remember", { left: l, right: r }, { quiet: true }).catch(() => {});             // Recent (UI-24)
       if (s && !Folders.hasResult() && s.kind !== "folder") {            // a new session given two files is a file session
         s.kind = "file"; s.title = fileTitle(l, r);
         const keep = S.tabs.filter((t) => t.kind === "file" && !t.sheet); s.book = false;
@@ -319,11 +332,24 @@ const Twin = (() => {
     addTab(Object.assign({ id, kind: "file", title: title || (name(l) === name(r) || !name(r) ? name(l) : name(l) + " ↔ " + name(r)) || name(r), tip: l + "\n" + r, left: l, right: r }, extra || {}));
   }
 
+  /** A recent pair: in this session while it is still empty; files of a session in use get a session of their own. */
+  function openRecent(l, r, kind) {
+    const s = curSession(), fresh = s && (s.kind === "file" ? S.tabs.length === 1 && S.tabs[0].kind === "pick" : !Folders.hasResult());
+    if (!fresh && kind && kind !== "folder") return newSession(kind === "table" ? "excel" : "file", l, r);
+    P.set(l, r); compare();
+  }
+  /** Start page: the empty session becomes the chosen kind of compare. */
+  function startAs(kind) {
+    const old = curSession(), empty = old && !P.left && !P.right && old.kind !== "file" && !Folders.hasResult();
+    newSession(kind);
+    if (empty) closeSession(old.id, true);
+  }
+
   async function browse(side) {
     const inp = side === "left" ? $("#p-left") : $("#p-right");
-    const kind = (curSession() || {}).kind === "file" ? "file" : "folder";
+    const cs = curSession() || {}, kind = cs.excel ? "table" : cs.kind === "file" ? "file" : "folder", word = kind === "table" ? "Excel file" : kind;
     try {
-      const r = await api("pick", { kind, start: inp.value || (side === "left" ? P.right : P.left), title: "Choose the " + side + " " + kind }, { label: "Waiting for the " + kind + " dialog…" });
+      const r = await api("pick", { kind, start: inp.value || (side === "left" ? P.right : P.left), title: "Choose the " + side + " " + word }, { label: "Waiting for the " + word + " dialog…" });
       if (r.error) toast(r.error, true);
       if (r.path) { inp.value = r.path; inp.classList.remove("bad"); if (P.left && P.right) compare(); }
       status("Ready.");
@@ -422,13 +448,17 @@ const Twin = (() => {
     $("#dl-paths").innerHTML = [...new Set(d.recent.flatMap((x) => [x.left, x.right]).concat(d.saved.flatMap((x) => [x.left, x.right])))].map((p) => `<option value="${esc(p)}">`).join("");
     return d;
   }
+  const RECENT_KINDS = [["folder", "Recent folders"], ["table", "Recent Excel and tables"], ["file", "Recent files"]];
   async function sessionsMenu(ev) {
     const r = ev.currentTarget.getBoundingClientRect();          // before the await: currentTarget is gone after it
     let d;
     try { d = await loadSessions(); } catch (e) { return fail(e); }
     const items = [{ label: "Save this comparison as a session…", key: "Ctrl+S", run: saveSession, disabled: !(P.left && P.right) }, "-"];
     if (d.saved.length) items.push({ head: "Saved sessions" }, ...d.saved.slice(0, 15).map((s) => ({ label: s.name, run: () => openSession(s) })));
-    if (d.recent.length) items.push({ head: "Recent" }, ...d.recent.slice(0, 8).map((s) => ({ label: short(s.left) + "  ↔  " + short(s.right), run: () => { P.set(s.left, s.right); compare(); } })));
+    for (const [k, head] of RECENT_KINDS) {
+      const of = d.recent.filter((s) => (s.kind || "folder") === k).slice(0, 6);
+      if (of.length) items.push({ head }, ...of.map((s) => ({ label: short(s.left) + "  ↔  " + short(s.right), run: () => openRecent(s.left, s.right, k) })));
+    }
     items.push("-", { label: "Manage sessions…", run: manageSessions });
     menu(r.left, r.bottom + 4, items);
   }
@@ -529,6 +559,7 @@ const Twin = (() => {
     switch (m) {
       case "session": return [
         { label: "New folder compare", run: () => newSession("folder") },
+        { label: "New Excel compare", run: () => newSession("excel") },
         { label: "New file compare", run: () => newSession("file") },
         { label: "Three-way merge…", run: () => MergeView.dialog() }, "-",
         { label: "Save this session…", key: "Ctrl+S", disabled: !(P.left && P.right), run: saveSession },
@@ -574,9 +605,10 @@ const Twin = (() => {
         { label: tick(S.rules && S.rules.minor_is_same) + "Minor differences count as identical", run: () => Folders.toggleMinor() }, "-",
         { label: "Expand all", disabled: !inFolders, run: () => Folders.expandAll(true) },
         { label: "Collapse all", disabled: !inFolders, run: () => Folders.expandAll(false) }, "-",
+        { label: tick(live()) + "Keep live (read files again when they change on disk)", run: () => FileDiff.setLive(!live()) },
         { label: "Light / dark", run: toggleTheme }];
       case "tools": return [
-        { label: "Rules…", run: async () => { if (await rulesDialog()) (inFile ? FileDiff.refresh(t, { force: true }) : Folders.hasResult() && Folders.refresh()); } },
+        { label: "Rules…", run: async () => { if (await rulesDialog()) (inFile ? FileDiff.newRules(t) : Folders.hasResult() && Folders.refresh()); } },
         { label: "Report…", disabled: !inFolders, run: () => Folders.reportDialog() },
         { label: "Save as patch (unified diff)…", disabled: !inFolders && !inFile, run: () => (inFile ? FileDiff.savePatch(t) : Folders.savePatch()) },
         { label: "Editor (open files in)…", run: editorDialog },
@@ -603,7 +635,22 @@ const Twin = (() => {
     new MutationObserver(() => { if ($("#menu").hidden) { openMenu = null; $$("#menubar button").forEach((x) => x.classList.remove("on")); } })
       .observe($("#menu"), { attributes: true, attributeFilter: ["hidden"] });
   }
-  VIEWS.pick = { mount(t, el) { el.innerHTML = '<div class="empty-note">Choose a file on each side above and press <b>Compare</b> - or drop two files on the window. The comparison opens in this session.</div>'; } };
+  VIEWS.pick = { async mount(t, el) {
+    const excel = (curSession() || {}).excel, what = excel ? "an Excel or CSV file" : "a file";
+    const note = `<div class="empty-note">Choose ${what} on each side above and press <b>Compare</b> - or drop two files on the window. ${excel ? "Every sheet opens as a tab." : "The comparison opens in this session."}</div>`;
+    el.innerHTML = note;
+    let d; try { d = await loadSessions(); } catch (e) { return; }
+    if (!isShown(t)) return;
+    const of = d.recent.filter((s) => (excel ? s.kind === "table" : s.kind === "table" || s.kind === "file"));
+    if (!of.length) return;
+    el.innerHTML = `<div class="start"><div class="inner">${note}<h3>Recent</h3><div class="cards">${of.slice(0, 12).map(recentCard).join("")}</div></div></div>`;
+    wireRecent(el);
+  } };
+  const recentCard = (s) => `<div class="card" data-l="${esc(s.left)}" data-r="${esc(s.right)}" data-k="${esc(s.kind || "folder")}" tabindex="0">
+      <b>${SESS_IC[s.kind === "table" ? "book" : s.kind === "file" ? "file" : "folder"]} ${esc((baseName(s.left) || s.left) + "  ↔  " + (baseName(s.right) || s.right))}</b><div class="p l">${esc(s.left)}</div><div class="p r">${esc(s.right)}</div></div>`;
+  function wireRecent(el) {
+    $$(".card[data-k]", el).forEach((c) => { c.onclick = () => openRecent(c.dataset.l, c.dataset.r, c.dataset.k); c.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); c.click(); } }; });
+  }
 
   // --------------------------------------------------------------------------------------------- start
   /* ---- drop a folder or file from the file manager (UI-10). The page gets the name and the contents, never the
@@ -716,5 +763,5 @@ const Twin = (() => {
 
   return { $, $$, esc, api, toast, fail, status, modal, confirmBox, menu, store, S, P, VIEWS, addTab, activate, closeTab, drawTabs, activeTab,
     allTabs, isShown, newSession, showSession, closeSession,
-    compare, openFiles, rulesDialog, saveSession, undo, on, emit, start, busy, download, editFile, revealFile, editorDialog };
+    live, compare, startAs, recentCard, wireRecent, RECENT_KINDS, SESS_IC, openFiles, rulesDialog, saveSession, undo, on, emit, start, busy, download, editFile, revealFile, editorDialog };
 })();

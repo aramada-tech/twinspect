@@ -211,6 +211,16 @@ class App:
     def r_sessions(self, a):
         return self.sessions.all()
 
+    def r_remember(self, a):
+        """Two files the user compared, for Recent (UI-24); a file opened from a folder compare is not sent here."""
+        left, right = _clean(a.get("left")), _clean(a.get("right"))
+        table = all(os.path.splitext(p)[1].lower() in TABLE_EXT for p in (left, right))
+        try:
+            self.sessions.touch(left, right, "table" if table else "file")
+        except OSError:
+            pass
+        return {"kind": "table" if table else "file"}
+
     def r_session_save(self, a):
         return self.sessions.save(a.get("name"), _clean(a.get("left")), _clean(a.get("right")), a.get("rules"),
                                   a.get("view"))
@@ -404,6 +414,7 @@ class App:
         return {"opened": p}
 
 
+TABLE_EXT = (".xlsx", ".xlsm", ".csv", ".tsv", ".tab")
 IMAGE_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif",
                ".bmp": "image/bmp", ".webp": "image/webp", ".ico": "image/x-icon"}
 IMAGE_LIMIT = 40 * 1024 * 1024
@@ -469,6 +480,8 @@ def editor_cmd(editor: str, path: str, line=None) -> list | None:
 _DIALOG = {
     "folder": "p = fd.askdirectory(title=TITLE, initialdir=START or None, mustexist=True)",
     "file": "p = fd.askopenfilename(title=TITLE, initialdir=START or None)",
+    "table": "p = fd.askopenfilename(title=TITLE, initialdir=START or None, filetypes=[('Excel and tables', "
+             "'*.xlsx *.xlsm *.csv *.tsv *.tab'), ('All files', '*.*')])",
 }
 
 

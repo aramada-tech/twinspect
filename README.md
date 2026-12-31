@@ -74,8 +74,8 @@ installing besides Python 3.9+, and nothing leaves the machine.
 - **Merge and edit:** copy the selected lines, one change or all changes across; edit, insert or delete lines; undo
   inside the tab. Save keeps each file's encoding, line endings and final newline, and refuses a file that changed
   on disk in the meantime.
-- **Watches the files:** a file changed by another program is noticed while its tab is open - reload it or keep
-  yours. F5 reloads a tab, Ctrl+F5 refreshes everything.
+- **Watches the files:** a file changed by another program is noticed while its tab is open and read again; an unsaved
+  edit is kept. Untick **Keep live** to hold both sides as they were opened, like in an editor. F5 reloads a tab, Ctrl+F5 refreshes everything.
 - **Find** (Ctrl+F) in both files at once, every match marked, F3 / Shift+F3 to move; **Go to line** (Ctrl+G).
 - **Binary files byte by byte:** offset, hex and text of both files, differing bytes marked, Next / Prev from one
   run of differing bytes to the next - quick on files of any size.
@@ -123,6 +123,7 @@ python -m twinspect setup explorer                             # Windows: Explor
 - CSV, TSV and Excel workbooks (.xlsx) as two tables side by side: rows paired by the first column, or another you pick (so a moved
   row is still the same row) or by order, columns by name, changed cells marked.
 - Ignore case, trim spaces, numbers by value (1.0 = 1); a sheet per side; filter rows, only changes, Save as CSV.
+- **Freeze** rows and columns: right-click a cell, and everything up to it stays in place on both sides.
 
 ### XML and ARXML side by side
 

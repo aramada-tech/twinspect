@@ -350,3 +350,31 @@ class MoreTests(TmpCase):
         self.assertFalse(os.access(out, os.W_OK) and os.name != "nt" and os.geteuid() != 0)
         with self.assertRaises(FileNotFoundError):
             app.api("reveal", {"path": os.path.join(self.L, "missing.txt")})
+
+
+class RecentFiles(TmpCase):
+    """UI-24: Excel and other file compares stand in Recent beside the folders."""
+
+    def app(self):
+        return server.App(home=os.path.join(self.tmp, "home"))
+
+    def test_ui24_files_are_remembered_by_kind(self):
+        app = self.app()
+        self.assertEqual(app.r_remember({"left": "/x/a.XLSX", "right": "/y/b.xlsm"})["kind"], "table")
+        self.assertEqual(app.r_remember({"left": "/x/a.csv", "right": "/y/b.c"})["kind"], "file")
+        app.r_remember({"left": "/x/a.XLSX", "right": "/y/b.xlsm"})                       # again: once, on top
+        self.assertEqual([(r["left"], r["kind"]) for r in app.r_sessions({})["recent"]],
+                         [("/x/a.XLSX", "table"), ("/x/a.csv", "file")])
+
+    def test_ui24_many_files_do_not_push_the_folders_out(self):
+        app = self.app()
+        app.sessions._store({"saved": [], "recent": [{"left": "/old/l", "right": "/old/r", "time": ""}]})   # an older version's entry
+        for i in range(40):
+            app.r_remember({"left": f"/x/{i}.xlsx", "right": "/y/b.xlsx"})
+        rec = app.r_sessions({})["recent"]
+        self.assertEqual([r["left"] for r in rec if r["kind"] == "folder"], ["/old/l"])
+        self.assertEqual(len([r for r in rec if r["kind"] == "table"]), 15)
+
+    def test_ui24_the_excel_dialog_is_known(self):
+        self.assertIn("*.xlsx", server._DIALOG["table"])
+        compile(server._DIALOG["table"], "dialog", "exec")

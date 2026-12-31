@@ -54,10 +54,17 @@ class Sessions:
         self._store(d)
         return len(d["saved"]) < n
 
-    def touch(self, left: str, right: str) -> None:
-        """Remember a pair as recent (newest first)."""
+    def touch(self, left: str, right: str, kind: str = "folder") -> None:
+        """Remember a pair as recent (newest first). Folders, tables (Excel, CSV) and other files each keep their own
+        newest RECENT pairs, so many of one kind never push the others out (UI-24)."""
         d = self._load()
-        d["recent"] = [{"left": left, "right": right, "time": time.strftime("%Y-%m-%d %H:%M")}] + [
+        d["recent"] = [{"left": left, "right": right, "kind": kind, "time": time.strftime("%Y-%m-%d %H:%M")}] + [
             x for x in d["recent"] if (x.get("left"), x.get("right")) != (left, right)]
-        d["recent"] = d["recent"][:RECENT]
+        seen, keep = {}, []
+        for x in d["recent"]:
+            k = x.setdefault("kind", "folder")                # an entry of an older version: only folders were kept
+            seen[k] = seen.get(k, 0) + 1
+            if seen[k] <= RECENT:
+                keep.append(x)
+        d["recent"] = keep
         self._store(d)

@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.1.0.023 - 2026-12-31
+
+- Tables: freeze rows and columns. Right-click a cell, or click it and press Freeze: everything up to it stays in place on both sides while
+  the rest scrolls. Remembered per pair of files and sheet.
+- Excel beside folders: Excel button on the start page, New Excel compare under + and in the Session menu, a file dialog that shows Excel files.
+- Recent lists Excel, CSV and other files you compared, not only folders.
+- Keep live (checkbox in every file tab, View menu): on, files changed on disk are read again as before. Off, both sides stay as
+  they were opened, like in an editor; a bar says what changed, Save asks before it writes over the newer file.
+- Closing a file or session with unsaved changes offers Save, Don't save or Cancel.
+- Fixed: a change on disk on one side dropped an unsaved edit on the other side.
+- Fixed: Tools > Rules dropped unsaved edits of the open file.
+- Fixed: Cancel in a yes / no question did not close it.
+- Filtering a table while scrolled down no longer shows an empty grid.
+
 ## 0.1.0.022 - 2026-12-27
 
 - Tables: rows are matched by the first column by default, so a moved, added or removed row no longer shifts the rest.

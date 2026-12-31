@@ -31,6 +31,7 @@ const ABOUT_FEATURES = [
     "Excel (.xlsx .xlsm), CSV and TSV as two tables side by side, half the window each, scrolling together",
     "Rows matched by the first column, another key column or by order, changed cells marked; header row, ignore case, trim spaces, numbers by value",
     "Two Excel workbooks open as one session with a tab per sheet, each tab marked same, differs or one side only",
+    "Freeze rows and columns: they stay in place on both sides while the rest scrolls",
     "Filter rows, only changes, save as CSV",
   ]],
   ["Search", [
@@ -48,7 +49,7 @@ const ABOUT_FEATURES = [
     "Right-click a tab: close it, the others, those to the right, the saved ones or all; the same for sessions",
     "Menu bar and a toolbar with pictures; light and dark theme",
     "Drop a folder or file from the file manager onto either side",
-    "Open files are watched and read again when they change on disk",
+    "Open files are watched and read again when they change on disk (Keep live), or held as they are like in an editor",
     "Open a file in your editor at the line (Tools > Editor), or show it in its folder",
   ]],
   ["Security", [

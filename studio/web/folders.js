@@ -272,16 +272,19 @@ const Folders = (() => {
     const card = (s, title) => `<div class="card" data-l="${esc(s.left)}" data-r="${esc(s.right)}" data-name="${esc(s.name || "")}">
       <b>${esc(title)}</b><div class="p l">${esc(s.left)}</div><div class="p r">${esc(s.right)}</div></div>`;
     el.innerHTML = `<div class="start"><div class="inner">
+      <div class="kinds"><button data-new="folder">${Twin.SESS_IC.folder}<b>Folders</b></button><button data-new="excel" title="Two Excel or CSV files: a tab per sheet, rows and columns can be frozen">${Twin.SESS_IC.book}<b>Excel</b></button><button data-new="file">${Twin.SESS_IC.file}<b>Files</b></button></div>
       <h2>Compare two folders</h2>
       <p class="lead">Choose a left and a right folder (or two files) above and press <b>Compare</b>. Differences, files on one side only and the newer side are marked; copy across in either direction, every change can be undone.</p>
       ${d.saved.length ? `<h3>Saved sessions</h3><div class="cards">${d.saved.map((s) => card(s, s.name)).join("")}</div>` : ""}
-      ${d.recent.length ? `<h3>Recent</h3><div class="cards">${d.recent.slice(0, 9).map((s) => card(s, (s.left.split(/[\\/]/).filter(Boolean).pop() || s.left) + "  ↔  " + (s.right.split(/[\\/]/).filter(Boolean).pop() || s.right))).join("")}</div>` : ""}
+      ${Twin.RECENT_KINDS.map(([k, head]) => { const of = d.recent.filter((s) => (s.kind || "folder") === k).slice(0, 6); return of.length ? `<h3>${head}</h3><div class="cards">${of.map(Twin.recentCard).join("")}</div>` : ""; }).join("")}
       <h3>Good to know</h3>
       <div class="tips"><div>Double-click a file to see its lines side by side.</div><div>Rules… leaves out .git, __pycache__ and the like.</div>
         <div>Line-ending-only changes show as minor (≈).</div><div>History lists every copy, delete and save - with Undo.</div>
         <div>Sessions ▾ keeps folder pairs you use often.</div><div>F1 lists the keyboard shortcuts.</div></div>
     </div></div>`;
-    $$(".card", el).forEach((c) => c.addEventListener("click", () => {
+    Twin.wireRecent(el);
+    $$("[data-new]", el).forEach((b) => { b.onclick = () => (b.dataset.new === "folder" ? $("#p-left").focus() : Twin.startAs(b.dataset.new)); });
+    $$(".card[data-name]", el).forEach((c) => c.addEventListener("click", () => {
       const s = d.saved.find((x) => x.name && x.name === c.dataset.name);
       if (s) { if (s.view) { S.filter = s.view.filter || S.filter; S.structure = s.view.structure || S.structure; } if (s.rules && Object.keys(s.rules).length) S.rules = Object.assign({}, S.info.rules, s.rules); }
       P.set(c.dataset.l, c.dataset.r); Twin.compare();

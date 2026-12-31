@@ -1,5 +1,21 @@
 # Developer changelog (why)
 
+## 0.1.0.023 - 2026-12-31
+
+- The maintainer: "freeze rows and columns and show the excel in quick access like folder". TBL-04: tableview.js draws the frozen
+  rows at the scroll position (like the header) and the frozen columns in a block of their own (.fz) that is not moved
+  sideways. Frozen rows count in the row list, so Next / Prev reach them; reveal() keeps a found row below them. shown() always leaves room to scroll.
+- UI-24: only folder compares were kept in Recent (r_compare). r_remember keeps files the user compares by hand; a
+  file opened from a folder compare is not kept. The limit of 15 counts per kind, so files never push folders out.
+- UI-25, the maintainer: "check box keep live, if not it will keep left and right as editor keep a file open and ask to save". watch()
+  holds the side (t.held = its lines as read) and marks it unsaved; edited() tells a held side from one the user changed, so F5
+  asks only for real edits. Table rows are kept in t.tres while off. Limits: bytes, pictures and PDF pages are drawn from the file on disk,
+  and another table option needs the file, so both read it again (the table says so).
+- Found on the way: watch() reloaded both sides when only one had changed (reread() takes the changed side only); Tools > Rules called
+  refresh(force); modal() took the value false for "stay open", meant for opts.collect only.
+- Filter while scrolled: rows drawn at the old position kept the grid scrolled past its end; build() clears and clamps.
+- Browser checks (scratch): tw_freeze_check 31/31, tw_live_check 31/31.
+
 ## 0.1.0.022 - 2026-12-27
 
 - The maintainer: "make the 1st column the key in order to compare, use them as anchor". A key column could be picked

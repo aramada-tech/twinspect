@@ -92,6 +92,9 @@ main#view { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .start .inner { max-width: 900px; margin: 0 auto; }
 .start h2 { margin: 0 0 6px; font-size: 22px; }
 .start p.lead { color: var(--mut); margin: 0 0 24px; }
+.kinds { display: flex; flex-wrap: wrap; gap: 10px; margin: 0 0 22px; }
+.kinds button { display: inline-flex; align-items: center; gap: 8px; padding: 9px 20px; }
+.card b svg { vertical-align: -2px; }
 .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; margin-bottom: 24px; }
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; cursor: pointer; min-width: 0; }
 .card:hover { border-color: var(--acc); }
@@ -430,6 +433,12 @@ mark .ws-s::before, mark .ws-t::before { color: var(--word); opacity: .9; }
 .tv-row.st-right_only .half:last-child { background: var(--row-ins); }
 .tv-row.st-left_only .m, .tv-row.st-right_only .m { color: var(--orph); }
 .tv-row .c.empty { background: var(--row-fill); border-color: transparent; }
+.toolbar .live { font-size: 12.5px; white-space: nowrap; }
+.tv-row .fz { display: flex; flex: none; border-right: 2px solid var(--acc); }
+.tv-row.pin { z-index: 1; background: var(--panel); }
+.tv-row.pin-last::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: var(--acc); pointer-events: none; }
+.tv-row .c.cc { outline: 2px solid var(--acc); outline-offset: -2px; }
+.tv-bar button.on { border-color: var(--acc); color: var(--acc); }
 .tv-row.cur { box-shadow: inset 0 0 0 2px var(--acc); }
 
 /* workbook session: a tab per sheet (TBL-02) */
